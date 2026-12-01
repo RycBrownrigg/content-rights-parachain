@@ -1,201 +1,101 @@
-# Content Rights Parachain
+# Content Rights Parachain (CCRMS)
 
-A Polkadot parachain implementing a cross-chain content rights management system supporting subscriptions, pay-per-view, and permanent ownership. Built as part of a master's thesis at the University of Malta.
+A Polkadot parachain that keeps one rights record per content item and supports three ways to sell it: subscriptions, pay-per-view, and permanent ownership. Other parachains buy and check those rights over XCM, and Ether bridged from Ethereum through Snowbridge can pay for them.
 
-## Overview
+This is the artifact of an MSc dissertation at the University of Malta (Centre for Distributed Ledger Technologies). It is a research prototype: every measurement comes from a local Zombienet test network, not a production deployment.
 
-This parachain provides a unified rights token model where a single on-chain pallet manages three content monetization models, subscription access, pay-per-view consumption, and permanent ownership, with cross-chain interoperability via Polkadot's XCM messaging and Ethereum bridging via Snowbridge.
-
-**Key features:**
-- 17 extrinsics covering all content rights operations (local + cross-chain)
-- Automatic royalty distribution to up to 10 collaborators with basis-point precision
-- Scheduled auto-renewal via `on_initialize` hook
-- Rich metadata query for cross-chain consumers
-- Cross-chain operations via paid XCM execution (WithdrawAsset + BuyExecution + Transact)
-- Ethereum interoperability via Snowbridge v1 (token bridging demonstrated E2E)
-- Custom pallet-revive precompile for read-only rights queries from Solidity/EVM clients
-- Merkle storage proof verification of rights against CCRMS state proven through relay-chain state
-- Sending-side client pallet that reports outcomes and refunds users on failure
-
-## Architecture
+## What is in the repository
 
 ```
-content-rights-parachain/
-├── pallets/
-│   ├── content-rights/       # Core pallet: 17 extrinsics, 56 unit tests
-│   │   ├── src/lib.rs        # Pallet logic, storage, events, errors
-│   │   ├── src/types.rs      # RightsType, RoyaltySplit, RightsMetadata, etc.
-│   │   ├── src/tests.rs      # 56 tests (functional, security, XCM, royalty, auto-renewal, metadata)
-│   │   ├── src/mock.rs       # Mock runtime for testing
-│   │   └── src/weights.rs    # Placeholder weight definitions
-│   ├── rights-verifier/      # Cross-chain Merkle storage proof verification
-│   └── rights-client/        # Sending-side client (outcome reports, escrow refunds)
-├── runtime/
-│   └── src/
-│       ├── lib.rs            # Runtime definition, pallet composition
-│       ├── configs/
-│       │   ├── mod.rs        # Pallet configurations (revive, nfts, balances, etc.)
-│       │   └── xcm_config.rs # XCM executor, router, barriers, Snowbridge origins
-│       └── precompiles.rs    # Custom pallet-revive precompile at 0x0000...0400
-├── node/                     # Collator binary (parachain-template-node)
-├── scripts/
-│   ├── perf/                 # 7 performance benchmark scripts + results
-│   ├── start-ethereum.sh     # Start local Geth + Lodestar
-│   ├── deploy-gateway.sh     # Deploy 16 Snowbridge Gateway contracts
-│   ├── snowbridge-full-setup.sh  # Full automated Ethereum bridge setup
-│   ├── open-hrmp-channels.mjs    # HRMP channel setup (2-chain)
-│   ├── open-hrmp-snowbridge.mjs  # HRMP channel setup (4-chain)
-│   ├── configure-snowbridge.mjs  # Substrate-side Snowbridge configuration
-│   └── xcm-e2e-test.mjs     # XCM end-to-end test script
-├── integration-tests/        # XCM simulator integration tests
-├── docs/
-│   ├── SNOWBRIDGE_SETUP.md   # Snowbridge setup plan (7 phases)
-│   └── SNOWBRIDGE_SESSION_LOG.md  # Detailed bridge session log with lessons
-├── zombienet-xcm-test.toml   # 2-chain topology (performance testing)
-├── zombienet-snowbridge.toml # 4-chain topology (Ethereum bridge testing)
-├── my-content-rights.toml    # Single-parachain topology (development)
-└── zombienet.toml            # Default Zombienet config
+pallets/
+  content-rights/     the rights record: 19 extrinsics, 11 storage items, 77 unit tests
+  rights-verifier/    checks rights with Merkle storage proofs against CCRMS state
+                      proven through recorded relay-chain roots
+  rights-client/      sending side: buys rights over XCM, waits for the outcome report,
+                      refunds the user on failure
+primitives/
+  ether-payment/      XCM types for paying with Ether bridged through AssetHub
+runtime/              the parachain runtime (pallet indices 51-53; ForeignAssets 12;
+                      pallet-revive 41 with a read-only precompile)
+node/                 collator binary
+integration-tests/    xcm-simulator tests (relay, CCRMS, a consumer chain, AssetHub)
+scripts/              network setup, end-to-end tests, Snowbridge helpers
+scripts/perf/         measurement scripts and the committed results they produced
+docs/                 Snowbridge setup notes and the Ether payment run
 ```
 
-## Pallet Extrinsics
+## The rights record
 
-| Index | Extrinsic | Description |
-|-------|-----------|-------------|
-| 0 | `register_content` | Register new content with metadata, pricing, and period length |
-| 1 | `subscribe` | Subscribe to content (payment to creator with royalty distribution) |
-| 2 | `renew_subscription` | Renew an expired subscription |
-| 3 | `purchase_views` | Purchase a PPV view pack (additive if pack exists) |
-| 4 | `consume_view` | Consume one prepaid view |
-| 5 | `purchase_ownership` | Purchase permanent ownership |
-| 6 | `check_access` | Check caller's access rights for content |
-| 7–10 | `xcm_subscribe`, `xcm_renew_subscription`, `xcm_purchase_views`, `xcm_purchase_ownership` | Cross-chain variants via XCM Transact |
-| 11 | `transfer_ownership` | Transfer ownership to another account |
-| 12 | `xcm_transfer_ownership` | Cross-chain ownership transfer (caller must be owner) |
-| 13 | `set_royalty_splits` | Configure royalty distribution (creator only, up to 10 collaborators) |
-| 14 | `enable_auto_renew` | Enable automatic subscription renewal |
-| 15 | `disable_auto_renew` | Disable automatic subscription renewal |
-| 16 | `query_rights_metadata` | Emit RightsMetadata struct for cross-chain consumption |
+`pallet-content-rights` stores a content item once and records its holders in three maps: `Subscriptions`, `ViewPacks` and `Ownership`. `check_access` resolves them in priority order (ownership, then subscription, then view pack). Payments split royalties among up to ten collaborators, and an `on_initialize` hook renews subscriptions that have auto-renew enabled.
 
-## Build
+| Index | Extrinsic | Purpose |
+|---|---|---|
+| 0 | `register_content` | Register content with prices and a subscription period |
+| 1, 2 | `subscribe`, `renew_subscription` | Subscription access |
+| 3, 4 | `purchase_views`, `consume_view` | Pay-per-view packs (purchases add up) |
+| 5, 11 | `purchase_ownership`, `transfer_ownership` | Permanent ownership |
+| 6 | `check_access` | Signed access check, recorded on chain |
+| 7-10 | `xcm_subscribe`, `xcm_renew_subscription`, `xcm_purchase_views`, `xcm_purchase_ownership` | Called over XCM Transact; payer and beneficiary differ |
+| 12 | `xcm_transfer_ownership` | Owner-signed transfer from another chain |
+| 13 | `set_royalty_splits` | Up to ten collaborators, in basis points |
+| 14, 15 | `enable_auto_renew`, `disable_auto_renew` | Renewal by the block hook |
+| 16 | `query_rights_metadata` | Emits a self-describing `RightsMetadata` event |
+| 17, 18 | `set_meter`, `consume_view_for` | A metering account consumes views for a viewer |
+
+Holders per content item are not capped; benchmarks cover up to 2,000.
+
+## Cross-chain operation
+
+- **Buying rights from another parachain.** The standard three-instruction XCM sequence (`WithdrawAsset`, `BuyExecution`, `Transact`) dispatches an `xcm_*` extrinsic. `pallet-rights-client` on the sending chain wraps it with an outcome report (`ReportTransactStatus`) and holds the user's payment in escrow until the report arrives.
+- **Checking rights from another parachain.** `pallet-rights-verifier` checks a storage proof of a CCRMS rights entry against a CCRMS head proven through a relay-chain root that the verifying chain recorded itself.
+- **Paying with Ether.** AssetHub is trusted as the reserve for Ethereum assets. Bridged Ether is held in `ForeignAssets`, can pay XCM execution fees, and can be swapped for UNIT at a fixed test rate (XCM `ExchangeAsset`) to pay for a rights operation. The xcm-simulator tests cover this path; `docs/ETHER_PAYMENT_E2E.md` describes the full Snowbridge run.
+
+## Build and test
+
+Requires Rust stable with a WASM target (`rustup target add wasm32v1-none`). `Cargo.lock` pins the Polkadot SDK commit the results were measured on.
 
 ```bash
-# Build the parachain node (release, ~5-10 min incremental)
+# Pallet unit tests and xcm-simulator tests (no WASM build needed)
+SKIP_WASM_BUILD=1 cargo test -p pallet-content-rights -p pallet-rights-verifier -p pallet-rights-client
+SKIP_WASM_BUILD=1 cargo test -p content-rights-xcm-tests
+
+# Collator binary with the runtime WASM
 cargo build --release -p parachain-template-node
-
-# Run unit tests (no WASM build needed)
-SKIP_WASM_BUILD=1 cargo test -p pallet-content-rights
 ```
 
-## Local Testnet
+`SETUP_INSTRUCTIONS.md` covers the relay-chain binaries, Zombienet and the local networks.
 
-### 2-Chain Topology (Development & Performance Testing)
+## Local networks
 
-```bash
-# Spawn relay (alice, bob) + ParaA (100) at ws://9990 + ParaB (200) at ws://9991
-zombienet/javascript/packages/cli/dist/cli.js spawn zombienet-xcm-test.toml --provider native
+| Config | Chains | Used for |
+|---|---|---|
+| `my-content-rights.toml` | relay + CCRMS (100) | development |
+| `zombienet-xcm-perf.toml` | relay + CCRMS (100) + consumer (200) | throughput, cross-chain and verifier measurements |
+| `zombienet-snowbridge.toml` | relay + Bridge Hub (1013) + AssetHub (1000) + CCRMS (100) | Snowbridge and Ether payment |
 
-# Open HRMP channels (required for XCM tests)
-node scripts/open-hrmp-channels.mjs ws://127.0.0.1:<relay-port>
-```
+The CCRMS collator listens on `ws://127.0.0.1:9990`.
 
-### 4-Chain Topology (Snowbridge / Ethereum Bridge Testing)
+## Measured results (summary)
 
-```bash
-# Spawn relay + Bridge Hub (1013) + AssetHub (1000) + Content Rights (100)
-zombienet/javascript/packages/cli/dist/cli.js spawn zombienet-snowbridge.toml --provider native
+All figures are from one machine running two relay validators and one collator. The dissertation (Chapter 7) gives the method and caveats for each.
 
-# Start local Ethereum (Geth + Lodestar)
-./scripts/start-ethereum.sh
+| Measure | Result |
+|---|---|
+| Throughput (open-loop, 60 s per rate) | about 100 payments/s and 125 reads/s; the limit is block weight (834 and 2,477 per block) |
+| Inclusion latency below saturation | median 5-8 s; 95th percentile about 27 s |
+| Cross-chain request (`pallet-rights-client`) | 30 of 30 succeeded; delivery 24 s, round trip 48 s (medians) |
+| Transaction fees (test-network configuration) | 0.004-0.009 UNIT, 0.04-0.09 % of a 10 UNIT purchase |
+| Weights | benchmarked for all three pallets (Apple M1 Max laptop, not reference hardware) |
+| Security review (author's own) | thirteen findings; seven remediated, three accepted, three reliability observations |
 
-# Deploy Gateway contracts and start relayers
-./scripts/snowbridge-full-setup.sh
-```
+Scripts: `scripts/perf/open-loop-throughput.mjs`, `xcm-client-latency.mjs`, `fee-report.mjs`, `reliability-test.mjs`, `storage-growth.mjs`, `run-campaign.sh`, and `scripts/verify-rights-e2e.mjs`. Results are in `scripts/perf/results/`.
 
-### Single-Chain Topology (Simple Development)
+## Revenue simulation
 
-```bash
-zombienet/javascript/packages/cli/dist/cli.js spawn my-content-rights.toml --provider native
-```
+`scripts/perf/monte-carlo-revenue.mjs` compares creator revenue under CCRMS with direct-to-fan platforms (Patreon, Substack, Gumroad and similar), centralized streaming platforms, Web3 marketplaces and a bridge-based design, over 1,000 creators and 10,000 iterations. The default run models the prototype as built, with no resale income; `--with-secondary` adds it. `monte-carlo-appendix-g.mjs` produces the fee, discovery and crossover sweeps. Method, sources and results are in `scripts/perf/results/monte-carlo-findings.md`.
 
-## Performance Benchmarks
+## Credits and licence
 
-Seven benchmark scripts in `scripts/perf/`:
+Copyright (c) 2025-2026 Ryc Brownrigg. Released under the MIT licence (`LICENSE`).
 
-| Script | Purpose | Key Result |
-|--------|---------|------------|
-| `local-throughput.mjs` | TPS and latency for all 11 local extrinsics | 16.6 TPS peak, ~6s latency |
-| `block-utilization.mjs` | Block weight saturation | 300 txs at 12.9% weight |
-| `storage-growth.mjs` | Per-item storage costs | 191 bytes/content, 112 bytes/sub |
-| `xcm-latency.mjs` | Cross-chain operation latency | 3–5 blocks, 100% success |
-| `stress-test.mjs` | Sustained load (200 accounts, 3 min) | 26.2 TPS sustained |
-| `resource-monitor.mjs` | Collator resource utilization | 62ms block construction |
-| `reliability-test.mjs` | Uptime and MTTR | 90% uptime, 15s MTTR |
-
-Run all benchmarks (requires Zombienet with 2-chain topology):
-
-```bash
-node scripts/perf/local-throughput.mjs
-node scripts/perf/block-utilization.mjs
-node scripts/perf/storage-growth.mjs
-node scripts/perf/xcm-latency.mjs ws://127.0.0.1:9990 ws://127.0.0.1:9991 ws://127.0.0.1:<relay-port>
-node scripts/perf/stress-test.mjs
-node scripts/perf/resource-monitor.mjs http://127.0.0.1:<prometheus-port>/metrics ws://127.0.0.1:9990
-node scripts/perf/reliability-test.mjs
-```
-
-Results are saved to `scripts/perf/results/*.json`.
-
-## Security
-
-The pallet underwent a security audit during development:
-
-- **0 Critical, 0 High, 0 unresolved Medium** findings
-- 1 Medium finding (xcm_transfer_ownership auth gap) identified and fixed
-- 1 Low finding (view pack overwrite) identified and fixed
-- 3 Low findings acknowledged as design decisions
-- `cargo clippy` zero warnings
-- `cargo audit`: 8 advisories, all in polkadot-sdk transitive dependencies
-- 56 unit tests covering functional, security, XCM, royalty, auto-renewal, and metadata paths
-
-## Testing
-
-```bash
-# Unit tests (56 tests)
-SKIP_WASM_BUILD=1 cargo test -p pallet-content-rights
-
-# All workspace tests
-SKIP_WASM_BUILD=1 cargo test --workspace
-
-# XCM E2E test (requires running Zombienet with HRMP channels)
-node scripts/xcm-e2e-test.mjs
-```
-
-## Key Technical Decisions
-
-| Decision | Rationale |
-|----------|-----------|
-| FRAME pallet over pure ink! contracts | Direct storage access, native weight system, simpler XCM integration |
-| `pallet-nfts` over RMRK 2.0 | RMRK pallets abandoned (frozen at polkadot-v0.9.36) |
-| `on_initialize` over XCM `Schedule` | XCM v5 Schedule not production-ready; on-chain scheduler achieves same result |
-| Event-based metadata over XCM payload embedding | XCM ~4KB payload limit too small for rich metadata |
-| Paid XCM execution | WithdrawAsset + BuyExecution reflects realistic cross-chain fee model |
-
-## Configuration
-
-Key runtime constants in `runtime/src/configs/mod.rs`:
-
-| Constant | Value | Effect |
-|----------|-------|--------|
-| `MaxChildrenPerNft` | 50 | Max subscribers/owners per content item (configurable) |
-| Para ID | 100 | Local development parachain ID |
-| Parachain RPC | ws://127.0.0.1:9990 | Fixed in Zombienet configs |
-
-## Thesis Context
-
-This implementation is the artifact of an MSc dissertation (University of Malta) on the research question: *"How can a shared-security, multi-chain framework built on Polkadot's Cross-Consensus Messaging (XCM) and FRAME pallet primitives deliver a unified rights record that natively supports recurring subscriptions, pay-per-view microtransactions, and permanent ownership transfers across heterogeneous blockchain networks, and what levels of transaction finality, cost efficiency, and creator revenue retention can it achieve?"*
-
-Measured results, their caveats and the economic simulation are reported in the dissertation; all figures come from a local Zombienet test network, not a production deployment.
-
-## License
-
-MIT-0
+The node, runtime scaffolding and build setup started from the [Polkadot SDK parachain template](https://github.com/paritytech/polkadot-sdk-parachain-template) by Parity Technologies, which is in the public domain (Unlicense). The Polkadot SDK and Snowbridge are dependencies under their own licences.

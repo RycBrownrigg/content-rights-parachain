@@ -1,0 +1,23 @@
+[package]
+name = "ccrms-ether-payment"
+description = "XCM configuration types that let CCRMS accept Ether bridged from Ethereum through AssetHub and use it to pay for rights operations."
+version = "0.1.0"
+license = "MIT"
+authors.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+codec = { workspace = true }
+polkadot-sdk = { workspace = true, features = [
+  "frame-support",
+  "pallet-assets",
+  "sp-runtime",
+  "staging-xcm",
+  "staging-xcm-executor",
+] }
+
+[features]
+default = ["std"]
+std = ["codec/std", "polkadot-sdk/std"]
+runtime-benchmarks = ["polkadot-sdk/runtime-benchmarks"]

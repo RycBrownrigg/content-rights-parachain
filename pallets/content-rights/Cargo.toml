@@ -2,7 +2,7 @@
 name = "pallet-content-rights"
 description = "Content rights management pallet with RMRK-inspired nesting on pallet-nfts."
 version = "0.1.0"
-license = "Unlicense"
+license = "MIT"
 authors.workspace = true
 homepage.workspace = true
 repository.workspace = true

@@ -1,7 +1,10 @@
 use crate::{
-	AccountId, AllPalletsWithSystem, Balances, ParachainInfo, ParachainSystem, PolkadotXcm,
-	Runtime, RuntimeCall, RuntimeEvent, RuntimeOrigin, WeightToFee, XcmpQueue,
+	AccountId, AllPalletsWithSystem, Balance, Balances, ForeignAssets, ParachainInfo,
+	ParachainSystem, PolkadotXcm, Runtime, RuntimeCall, RuntimeEvent, RuntimeOrigin, WeightToFee,
+	XcmpQueue,
 };
+use ccrms_ether_payment::{EtherFeeRate, EthereumAssetsFrom, FixedRateExchange, RelayTokenFrom};
+use sp_runtime::traits::AccountIdConversion;
 
 use polkadot_sdk::{
 	staging_xcm as xcm, staging_xcm_builder as xcm_builder, staging_xcm_executor as xcm_executor, *,
@@ -9,7 +12,7 @@ use polkadot_sdk::{
 
 use frame_support::{
 	parameter_types,
-	traits::{ConstU32, Contains, Everything, Nothing},
+	traits::{ConstU32, Contains, Equals, Everything, Nothing},
 	weights::Weight,
 };
 use frame_system::EnsureRoot;
@@ -25,22 +28,63 @@ use xcm_builder::{
 	AccountId32Aliases, AllowExplicitUnpaidExecutionFrom, AllowKnownQueryResponses,
 	AllowTopLevelPaidExecutionFrom,
 	DenyReserveTransferToRelayChain, DescribeAllTerminal, DescribeFamily, EnsureXcmOrigin,
-	FixedWeightBounds, FrameTransactionalProcessor, FungibleAdapter, GlobalConsensusParachainConvertsFor,
-	HashedDescription, IsConcrete, NativeAsset, ParentIsPreset, RelayChainAsNative,
+	ExternalConsensusLocationsConverterFor, FixedRateOfFungible, FixedWeightBounds,
+	FrameTransactionalProcessor, FungibleAdapter, FungiblesAdapter, HashedDescription, IsConcrete,
+	MatchedConvertedConcreteId, NativeAsset, NoChecking, ParentIsPreset, RelayChainAsNative,
 	SiblingParachainAsNative, SiblingParachainConvertsVia, SignedAccountId32AsNative,
-	SignedToAccountId32, SovereignSignedViaLocation, TakeWeightCredit, TrailingSetTopicAsId,
-	UsingComponents, WithComputedOrigin, WithUniqueTopic,
+	SignedToAccountId32, SovereignSignedViaLocation, StartsWithExplicitGlobalConsensus,
+	TakeWeightCredit, TrailingSetTopicAsId, UsingComponents, WithComputedOrigin, WithUniqueTopic,
 };
-use xcm_executor::XcmExecutor;
+use xcm_executor::{
+	traits::{Identity, JustTry},
+	XcmExecutor,
+};
 
 parameter_types! {
 	pub const RelayLocation: Location = Location::parent();
 	pub const RelayNetwork: Option<NetworkId> = Some(NetworkId::ByGenesis(ROCOCO_GENESIS_HASH));
 	pub RelayChainOrigin: RuntimeOrigin = cumulus_pallet_xcm::Origin::Relay.into();
-	// UniversalLocation includes GlobalConsensus so that XCM messages routed through
-	// Snowbridge (Ethereum → Bridge Hub → AssetHub → here) can resolve our absolute location.
+	// Our absolute location. The GlobalConsensus junction lets the executor tell
+	// locations on another consensus system (Ethereum) from local ones, which
+	// UniversalOrigin and ExternalConsensusLocationsConverterFor need.
 	pub UniversalLocation: InteriorLocation =
 		[GlobalConsensus(NetworkId::ByGenesis(ROCOCO_GENESIS_HASH)), Parachain(ParachainInfo::parachain_id().into())].into();
+}
+
+// --- Ether bridged from Ethereum (Snowbridge → Bridge Hub → AssetHub → CCRMS) ---
+//
+// Snowbridge mints bridged Ether on AssetHub, which holds the reserve. AssetHub then
+// forwards it here as a reserve-backed asset, so CCRMS:
+// - trusts AssetHub as the reserve for Ethereum assets and for the relay token that
+//   Snowbridge V1 sends with them to pay this chain's execution fee (IsReserve). The
+//   template runtime's native balance stands for the relay token, so AssetHub can credit
+//   UNIT here: acceptable on the test network, not for production,
+// - holds them in ForeignAssets, keyed by location (ForeignAssetsTransactor),
+// - accepts Ether for XCM execution fees (Trader),
+// - lets an XCM program swap Ether for UNIT at a fixed rate (AssetExchanger), so a
+//   user can pay for a rights operation with bridged Ether,
+// - accepts AssetHub's claim to speak for Ethereum (UniversalAliases), so a
+//   message can act as an Ethereum account, which converts to a local account
+//   (ExternalConsensusLocationsConverterFor).
+// Before use, Root must register Ether: ForeignAssets.force_create(EtherLocation,
+// owner, is_sufficient = true, min_balance = 1), and the exchange account must hold UNIT.
+parameter_types! {
+	// Chain ID of the local Snowbridge Ethereum network (Sepolia's ID).
+	pub EthereumNetwork: NetworkId = NetworkId::Ethereum { chain_id: 11_155_111 };
+	pub EtherLocation: Location = Location::new(2, [GlobalConsensus(EthereumNetwork::get())]);
+	pub AssetHubLocation: Location = Location::new(1, [Parachain(1000)]);
+	pub UniversalAliasPair: (Location, Junction) =
+		(AssetHubLocation::get(), GlobalConsensus(EthereumNetwork::get()));
+	// XCM execution fee in Ether (test-network values): 0.001 ETH per second of
+	// weight and 0.000001 ETH per MB of proof.
+	pub const EtherPerSecond: u128 = 1_000_000_000_000_000;
+	pub const EtherPerMb: u128 = 1_000_000_000_000;
+	// Fixed test rate: 1 ETH (10^18 wei) buys 1,000 UNIT (10^15 base units).
+	pub const EtherToNativeRate: (u128, u128) = (1, 1_000);
+	pub const ExchangePalletId: frame_support::PalletId = frame_support::PalletId(*b"ccrms/ex");
+	pub ExchangePot: AccountId = ExchangePalletId::get().into_account_truncating();
+	// Unused: ForeignAssetsTransactor does no teleport checking (NoChecking).
+	pub CheckingAccount: AccountId = PolkadotXcm::check_account();
 }
 
 /// Type for specifying how a `Location` can be converted into an `AccountId`. This is used
@@ -53,12 +97,15 @@ pub type LocationToAccountId = (
 	SiblingParachainConvertsVia<Sibling, AccountId>,
 	// Straight up local `AccountId32` origins just alias directly to `AccountId`.
 	AccountId32Aliases<RelayNetwork, AccountId>,
-	// Derive sovereign accounts for any describable location (including Ethereum
-	// `GlobalConsensus(Ethereum{..})` + `AccountKey20` origins) by hashing via blake2_256.
+	// A user on a sibling chain, (1, [Parachain(n), AccountId32]), gets a per-user
+	// account derived by hashing the location's description (DescribeFamily covers
+	// locations under the relay chain or a sibling, not other consensus systems).
 	HashedDescription<AccountId, DescribeFamily<DescribeAllTerminal>>,
-	// Convert `GlobalConsensus(..)/Parachain(..)` locations (e.g. AssetHub on another
-	// consensus) into deterministic local accounts.
-	GlobalConsensusParachainConvertsFor<UniversalLocation, AccountId>,
+	// Locations on another consensus system: Ethereum itself, an Ethereum account
+	// (2, [GlobalConsensus(Ethereum), AccountKey20]), or a parachain of another
+	// relay chain. Replaces GlobalConsensusParachainConvertsFor and gives the same
+	// accounts for the locations that converter handled.
+	ExternalConsensusLocationsConverterFor<UniversalLocation, AccountId>,
 );
 
 /// Means for transacting assets on this chain.
@@ -73,6 +120,22 @@ pub type LocalAssetTransactor = FungibleAdapter<
 	AccountId,
 	// We don't track any teleports.
 	(),
+>;
+
+/// Ethereum assets (bridged Ether and ERC-20s) held in ForeignAssets, keyed by location.
+pub type ForeignAssetsTransactor = FungiblesAdapter<
+	ForeignAssets,
+	MatchedConvertedConcreteId<
+		Location,
+		Balance,
+		StartsWithExplicitGlobalConsensus<EthereumNetwork>,
+		Identity,
+		JustTry,
+	>,
+	LocationToAccountId,
+	AccountId,
+	NoChecking,
+	CheckingAccount,
 >;
 
 /// This is the type we use to convert an (incoming) XCM origin into a local `Origin` instance,
@@ -137,15 +200,23 @@ impl xcm_executor::Config for XcmConfig {
 	type XcmSender = XcmRouter;
 	type XcmEventEmitter = PolkadotXcm;
 	// How to withdraw and deposit an asset.
-	type AssetTransactor = LocalAssetTransactor;
+	type AssetTransactor = (LocalAssetTransactor, ForeignAssetsTransactor);
 	type OriginConverter = XcmOriginToTransactDispatchOrigin;
-	type IsReserve = NativeAsset;
+	type IsReserve = (
+		NativeAsset,
+		EthereumAssetsFrom<AssetHubLocation, EthereumNetwork>,
+		// Snowbridge V1 pays this chain's execution fee in the relay token, sent by AssetHub.
+		RelayTokenFrom<AssetHubLocation>,
+	);
 	type IsTeleporter = (); // Teleporting is disabled.
 	type UniversalLocation = UniversalLocation;
 	type Barrier = Barrier;
 	type Weigher = FixedWeightBounds<UnitWeightCost, RuntimeCall, MaxInstructions>;
-	type Trader =
-		UsingComponents<WeightToFee, RelayLocation, AccountId, Balances, ToAuthor<Runtime>>;
+	type Trader = (
+		UsingComponents<WeightToFee, RelayLocation, AccountId, Balances, ToAuthor<Runtime>>,
+		// Fees paid in Ether are not credited to anyone (burned) on the test network.
+		FixedRateOfFungible<EtherFeeRate<EtherLocation, EtherPerSecond, EtherPerMb>, ()>,
+	);
 	type ResponseHandler = PolkadotXcm;
 	type AssetTrap = PolkadotXcm;
 	type AssetClaims = PolkadotXcm;
@@ -153,10 +224,20 @@ impl xcm_executor::Config for XcmConfig {
 	type PalletInstancesInfo = AllPalletsWithSystem;
 	type MaxAssetsIntoHolding = MaxAssetsIntoHolding;
 	type AssetLocker = ();
-	type AssetExchanger = ();
+	type AssetExchanger = FixedRateExchange<
+		EtherLocation,
+		RelayLocation,
+		EtherToNativeRate,
+		ExchangePot,
+		ForeignAssets,
+		Balances,
+		AccountId,
+	>;
 	type FeeManager = ();
 	type MessageExporter = ();
-	type UniversalAliases = Nothing;
+	// AssetHub may speak for Ethereum (UniversalOrigin(GlobalConsensus(Ethereum))),
+	// as Snowbridge requires; no other chain may.
+	type UniversalAliases = Equals<UniversalAliasPair>;
 	type CallDispatcher = RuntimeCall;
 	type SafeCallFilter = Everything;
 	type Aliasers = Nothing;

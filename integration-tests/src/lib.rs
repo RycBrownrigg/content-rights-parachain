@@ -4,6 +4,8 @@
 // and two parachains:
 //   - ParaA (para 100): content-rights chain (registers content, manages rights)
 //   - ParaB (para 200): consumer chain (sends XCM Transact to subscribe/purchase)
+//   - AssetHub (para 1000): stands in for AssetHub, the reserve for Ether bridged
+//     from Ethereum by Snowbridge; it forwards Ether to ParaA
 
 pub mod parachain;
 pub mod relay_chain;
@@ -50,12 +52,23 @@ xcm_simulator::decl_test_parachain! {
 	}
 }
 
+// AssetHub stand-in (para ID 1000): the reserve for Ether bridged from Ethereum.
+xcm_simulator::decl_test_parachain! {
+	pub struct AssetHub {
+		Runtime = parachain::Runtime,
+		XcmpMessageHandler = parachain::MsgQueue,
+		DmpMessageHandler = parachain::MsgQueue,
+		new_ext = parachain::new_ext(1000),
+	}
+}
+
 decl_test_network! {
 	pub struct MockNet {
 		relay_chain = Relay,
 		parachains = vec![
 			(100, ParaA),
 			(200, ParaB),
+			(1000, AssetHub),
 		],
 	}
 }
@@ -863,6 +876,293 @@ mod client_tests {
 					Response::DispatchResult(MaybeErrorCode::Success),
 				),
 				pallet_rights_client::Error::<parachain::Runtime>::WrongResponder
+			);
+		});
+	}
+
+}
+
+/// Ethereum full path: Ether that Snowbridge delivers to AssetHub is forwarded
+/// to ParaA and pays for rights operations there.
+#[cfg(test)]
+mod ether_tests {
+	use super::*;
+	use codec::Encode;
+	use frame_support::{assert_ok, weights::Weight};
+	use xcm_simulator::TestExt;
+
+	const ONE_ETHER: u128 = 1_000_000_000_000_000_000;
+	const ETH_USER: AccountId32 = AccountId32::new([0xE7; 32]);
+	const ETH_KEY: [u8; 20] = [0x42; 20];
+
+	fn ether(amount: u128) -> Asset {
+		(parachain::EtherLocation::get(), amount).into()
+	}
+
+	fn ether_balance_on_a(who: &AccountId32) -> u128 {
+		ParaA::execute_with(|| {
+			parachain::ForeignAssets::balance(parachain::EtherLocation::get(), who.clone())
+		})
+	}
+
+	/// Sends `message` from AssetHub (para 1000) to ParaA, as AssetHub forwards
+	/// Ether that Snowbridge delivered from Ethereum.
+	fn send_from_asset_hub(message: Xcm<()>) {
+		AssetHub::execute_with(|| {
+			assert_ok!(parachain::XcmPallet::send_xcm(Here, (Parent, Parachain(100)), message));
+		});
+	}
+
+	/// Snowbridge V1 `sendToken` to a parachain other than AssetHub ends with
+	/// AssetHub sending this reserve-transfer message. ParaA must trust AssetHub
+	/// as the reserve for Ethereum assets, buy execution with Ether, and credit
+	/// the beneficiary in ForeignAssets.
+	#[test]
+	fn ether_reserve_transfer_from_asset_hub_is_credited() {
+		MockNet::reset();
+		send_from_asset_hub(Xcm(vec![
+			ReserveAssetDeposited(ether(ONE_ETHER).into()),
+			ClearOrigin,
+			BuyExecution { fees: ether(ONE_ETHER / 1_000), weight_limit: Unlimited },
+			DepositAsset { assets: Wild(AllCounted(1)), beneficiary: ETH_USER.into() },
+		]));
+		let credited = ether_balance_on_a(&ETH_USER);
+		assert!(credited > ONE_ETHER - ONE_ETHER / 1_000, "Ether credited, less the execution fee");
+		assert!(credited < ONE_ETHER, "the execution fee was paid in Ether");
+	}
+
+	/// The message AssetHub sends for a Snowbridge V1 `sendToken` whose destination
+	/// is ParaA (`DepositReserveAsset` in snowbridge-inbound-queue-primitives v1):
+	/// the relay token for ParaA's execution fee travels with the Ether.
+	#[test]
+	fn snowbridge_v1_forwarded_message_is_accepted() {
+		MockNet::reset();
+		let fee: Asset = (Parent, 50_000u128).into();
+		send_from_asset_hub(Xcm(vec![
+			ReserveAssetDeposited(vec![fee.clone(), ether(ONE_ETHER)].into()),
+			ClearOrigin,
+			BuyExecution { fees: fee, weight_limit: Unlimited },
+			DepositAsset { assets: Wild(AllCounted(2)), beneficiary: ETH_USER.into() },
+			SetTopic([7u8; 32]),
+		]));
+		assert_eq!(ether_balance_on_a(&ETH_USER), ONE_ETHER);
+		ParaA::execute_with(|| {
+			assert!(parachain::Balances::free_balance(&ETH_USER) > 0, "unspent fee deposited");
+		});
+	}
+
+	/// Ether from another chain is not accepted as reserve-backed: only
+	/// AssetHub is trusted as the reserve.
+	#[test]
+	fn ether_from_other_chain_is_rejected() {
+		MockNet::reset();
+		ParaB::execute_with(|| {
+			assert_ok!(parachain::XcmPallet::send_xcm(
+				Here,
+				(Parent, Parachain(100)),
+				Xcm(vec![
+					ReserveAssetDeposited(ether(ONE_ETHER).into()),
+					ClearOrigin,
+					BuyExecution { fees: ether(ONE_ETHER / 1_000), weight_limit: Unlimited },
+					DepositAsset { assets: Wild(AllCounted(1)), beneficiary: ETH_USER.into() },
+				]),
+			));
+		});
+		assert_eq!(ether_balance_on_a(&ETH_USER), 0);
+	}
+
+	/// A user holding bridged Ether on ParaA, and no native token, swaps Ether
+	/// for the native token at the fixed test rate and buys a view pack.
+	#[test]
+	fn bridged_ether_pays_for_view_pack() {
+		MockNet::reset();
+		let content_id = register_content_on_para_a();
+		send_from_asset_hub(Xcm(vec![
+			ReserveAssetDeposited(ether(ONE_ETHER).into()),
+			ClearOrigin,
+			BuyExecution { fees: ether(ONE_ETHER / 1_000), weight_limit: Unlimited },
+			DepositAsset { assets: Wild(AllCounted(1)), beneficiary: ETH_USER.into() },
+		]));
+		let ether_before = ether_balance_on_a(&ETH_USER);
+
+		ParaA::execute_with(|| {
+			assert_eq!(parachain::Balances::free_balance(&ETH_USER), 0);
+			let pot_native_before = parachain::Balances::free_balance(&parachain::ExchangePot::get());
+			// 5 views at ppv_price 100, plus 1 for the existential deposit.
+			let native_needed = 5 * 100 + 1;
+			let (num, den) = parachain::EtherToNativeRate::get();
+			let ether_needed = (native_needed * den).div_ceil(num);
+			let program: Xcm<parachain::RuntimeCall> = Xcm(vec![
+				WithdrawAsset(ether(2 * ether_needed).into()),
+				ExchangeAsset {
+					give: Wild(AllCounted(1)),
+					want: (Parent, native_needed).into(),
+					maximal: false,
+				},
+				DepositAsset { assets: Wild(AllCounted(2)), beneficiary: ETH_USER.into() },
+			]);
+			assert_ok!(parachain::XcmPallet::execute(
+				parachain::RuntimeOrigin::signed(ETH_USER),
+				Box::new(xcm::VersionedXcm::from(program)),
+				Weight::from_parts(10_000_000_000, 1_000_000),
+			));
+			assert_eq!(parachain::Balances::free_balance(&ETH_USER), native_needed);
+			assert_eq!(
+				parachain::Balances::free_balance(&parachain::ExchangePot::get()),
+				pot_native_before - native_needed
+			);
+			assert_eq!(
+				parachain::ForeignAssets::balance(parachain::EtherLocation::get(), ETH_USER),
+				ether_before - ether_needed,
+				"only the Ether needed was spent; the rest came back"
+			);
+			assert_eq!(
+				parachain::ForeignAssets::balance(
+					parachain::EtherLocation::get(),
+					parachain::ExchangePot::get()
+				),
+				ether_needed
+			);
+
+			assert_ok!(pallet_content_rights::Pallet::<parachain::Runtime>::purchase_views(
+				parachain::RuntimeOrigin::signed(ETH_USER),
+				content_id,
+				5,
+			));
+			let pack = pallet_content_rights::ViewPacks::<parachain::Runtime>::get(content_id, &ETH_USER)
+				.expect("view pack bought with bridged Ether");
+			assert_eq!(pack.views_remaining, 5);
+		});
+	}
+
+	/// The exchange fails, and nothing moves, when the Ether given does not
+	/// buy the amount of native token wanted.
+	#[test]
+	fn exchange_with_too_little_ether_fails() {
+		MockNet::reset();
+		send_from_asset_hub(Xcm(vec![
+			ReserveAssetDeposited(ether(ONE_ETHER).into()),
+			ClearOrigin,
+			BuyExecution { fees: ether(ONE_ETHER / 1_000), weight_limit: Unlimited },
+			DepositAsset { assets: Wild(AllCounted(1)), beneficiary: ETH_USER.into() },
+		]));
+		let ether_before = ether_balance_on_a(&ETH_USER);
+		ParaA::execute_with(|| {
+			let pot_before = parachain::Balances::free_balance(&parachain::ExchangePot::get());
+			let program: Xcm<parachain::RuntimeCall> = Xcm(vec![
+				WithdrawAsset(ether(1_000_000).into()), // buys one native unit
+				ExchangeAsset { give: Wild(AllCounted(1)), want: (Parent, 500u128).into(), maximal: false },
+				DepositAsset { assets: Wild(AllCounted(2)), beneficiary: ETH_USER.into() },
+			]);
+			assert!(parachain::XcmPallet::execute(
+				parachain::RuntimeOrigin::signed(ETH_USER),
+				Box::new(xcm::VersionedXcm::from(program)),
+				Weight::from_parts(10_000_000_000, 1_000_000),
+			)
+			.is_err());
+			assert_eq!(parachain::Balances::free_balance(&ETH_USER), 0);
+			assert_eq!(parachain::Balances::free_balance(&parachain::ExchangePot::get()), pot_before);
+			assert_eq!(
+				parachain::ForeignAssets::balance(parachain::EtherLocation::get(), ETH_USER),
+				ether_before
+			);
+		});
+	}
+
+	/// The whole path in one message, in the form a Snowbridge V2 transfer
+	/// takes once AssetHub forwards it: Ether arrives from AssetHub, the origin
+	/// becomes the Ethereum user (UniversalOrigin + DescendOrigin, allowed by
+	/// UniversalAliases), the Ether is exchanged, and the rights operation is
+	/// dispatched as that user's derived account
+	/// (ExternalConsensusLocationsConverterFor).
+	#[test]
+	fn ethereum_user_buys_views_in_one_message() {
+		MockNet::reset();
+		let content_id = register_content_on_para_a();
+		let eth_user_location = Location::new(
+			2,
+			[
+				GlobalConsensus(parachain::EthereumNetwork::get()),
+				AccountKey20 { network: None, key: ETH_KEY },
+			],
+		);
+		let derived = ParaA::execute_with(|| {
+			use xcm_executor::traits::ConvertLocation;
+			parachain::LocationToAccountId::convert_location(&eth_user_location)
+				.expect("an Ethereum account converts to a local account")
+		});
+		let call = parachain::RuntimeCall::ContentRights(pallet_content_rights::Call::purchase_views {
+			content_id,
+			num_views: 3,
+		});
+		send_from_asset_hub(Xcm(vec![
+			ReserveAssetDeposited(ether(ONE_ETHER).into()),
+			BuyExecution { fees: ether(ONE_ETHER / 1_000), weight_limit: Unlimited },
+			UniversalOrigin(GlobalConsensus(parachain::EthereumNetwork::get())),
+			DescendOrigin([AccountKey20 { network: None, key: ETH_KEY }].into()),
+			ExchangeAsset { give: Wild(AllCounted(1)), want: (Parent, 301u128).into(), maximal: false },
+			DepositAsset { assets: Wild(AllCounted(2)), beneficiary: eth_user_location.clone() },
+			Transact {
+				origin_kind: OriginKind::SovereignAccount,
+				call: call.encode().into(),
+				fallback_max_weight: None,
+			},
+		]));
+		ParaA::execute_with(|| {
+			let pack = pallet_content_rights::ViewPacks::<parachain::Runtime>::get(content_id, &derived)
+				.expect("the Ethereum user's derived account holds the view pack");
+			assert_eq!(pack.views_remaining, 3);
+			assert!(
+				parachain::ForeignAssets::balance(parachain::EtherLocation::get(), derived.clone()) > 0,
+				"unspent Ether is credited to the Ethereum user's derived account"
+			);
+		});
+	}
+
+	/// Without the UniversalAliases entry, a sibling other than AssetHub
+	/// cannot claim to speak for Ethereum.
+	#[test]
+	fn only_asset_hub_may_alias_ethereum() {
+		MockNet::reset();
+		let content_id = register_content_on_para_a();
+		let eth_user_location = Location::new(
+			2,
+			[
+				GlobalConsensus(parachain::EthereumNetwork::get()),
+				AccountKey20 { network: None, key: ETH_KEY },
+			],
+		);
+		let derived = ParaA::execute_with(|| {
+			use xcm_executor::traits::ConvertLocation;
+			parachain::LocationToAccountId::convert_location(&eth_user_location).unwrap()
+		});
+		fund_on_para_a(&derived, 1_000_000);
+		let call = parachain::RuntimeCall::ContentRights(pallet_content_rights::Call::purchase_views {
+			content_id,
+			num_views: 3,
+		});
+		fund_sovereign_on_para_a(200, 1_000_000);
+		ParaB::execute_with(|| {
+			assert_ok!(parachain::XcmPallet::send_xcm(
+				Here,
+				(Parent, Parachain(100)),
+				Xcm(vec![
+					WithdrawAsset((Parent, 50_000u128).into()),
+					BuyExecution { fees: (Parent, 50_000u128).into(), weight_limit: Unlimited },
+					UniversalOrigin(GlobalConsensus(parachain::EthereumNetwork::get())),
+					DescendOrigin([AccountKey20 { network: None, key: ETH_KEY }].into()),
+					Transact {
+						origin_kind: OriginKind::SovereignAccount,
+						call: call.encode().into(),
+						fallback_max_weight: None,
+					},
+				]),
+			));
+		});
+		ParaA::execute_with(|| {
+			assert!(
+				pallet_content_rights::ViewPacks::<parachain::Runtime>::get(content_id, &derived).is_none(),
+				"ParaB is not trusted to alias Ethereum"
 			);
 		});
 	}

@@ -1,4 +1,4 @@
-# Content Rights Parachain — Setup Instructions
+# Content Rights Parachain: setup instructions
 
 Step-by-step instructions to build the parachain and run it with Zombienet. Do these in order.
 
@@ -118,7 +118,14 @@ Otherwise the network keeps using the old runtime WASM from the previous genesis
 
 ---
 
+## Other networks
+
+| Purpose | Config | Next steps |
+|---|---|---|
+| Cross-chain and throughput measurements | `zombienet-xcm-perf.toml` (CCRMS 100, consumer 200 on port 9991) | `node scripts/open-hrmp-channels.mjs ws://127.0.0.1:<relay-port>`, then the scripts in `scripts/perf/` |
+| Snowbridge and Ether payment | `zombienet-snowbridge.toml` | `docs/ETHER_PAYMENT_E2E.md` |
+
 ## More detail
 
-- **Parachain template, Omni Node, Chopsticks:** [README.md](README.md)
+- **What the code does and what was measured:** [README.md](README.md)
 - **Port issues:** `./scripts/check-parachain-port.sh`

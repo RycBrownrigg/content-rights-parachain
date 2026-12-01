@@ -6,10 +6,12 @@
  * iterations, seed 42), matching sensitivityAnalysis().
  *
  * Usage:
- *   node monte-carlo-appendix-g.mjs                 # model as published
- *   node monte-carlo-appendix-g.mjs --no-secondary  # prototype as built
+ *   node monte-carlo-appendix-g.mjs                   # prototype as built (no secondary sales)
+ *   node monte-carlo-appendix-g.mjs --with-secondary  # every platform credited with resale income
  *
- * Writes results/monte-carlo-appendix-g[-no-secondary].json.
+ * Writes results/monte-carlo-appendix-g[-with-secondary].json. Each sweep
+ * compares CCRMS with the direct-to-fan comparator (headline) and with the
+ * centralised streaming configuration.
  */
 
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -23,8 +25,8 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RESULTS_DIR = join(__dirname, 'results');
 
-const noSecondary = process.argv.includes('--no-secondary');
-if (noSecondary) STREAM_WEIGHTS.secondary = 0;
+const withSecondary = process.argv.includes('--with-secondary');
+if (!withSecondary) STREAM_WEIGHTS.secondary = 0;
 
 const GRID = { ...DEFAULT_PARAMS, nCreators: 200, nIterations: 2_000 };
 const BASE_PLATFORMS = JSON.parse(JSON.stringify(PLATFORMS));
@@ -59,19 +61,21 @@ function run() {
   return simulateCreatorRevenue(GRID, createRng(42));
 }
 
-const out = { noSecondary, grid: { nCreators: GRID.nCreators, nIterations: GRID.nIterations, seed: 42 } };
+const out = { withSecondary, grid: { nCreators: GRID.nCreators, nIterations: GRID.nIterations, seed: 42 } };
 
 // Baseline
 resetPlatforms();
 const baseRes = run();
 out.baseline = compare(baseRes);
+out.baselineVsDirectToFan = compare(baseRes, 'direct_to_fan');
 
 // G.3 fee sweep (CCRMS fee fixed)
 out.feeSweep = [];
-for (const fee of [0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.15]) {
+for (const fee of [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.15]) {
   resetPlatforms();
   PLATFORMS.ccrms.feeLow = fee; PLATFORMS.ccrms.feeHigh = fee;
-  out.feeSweep.push({ feePct: fee * 100, ...compare(run()) });
+  const r = run();
+  out.feeSweep.push({ feePct: fee * 100, ...compare(r), vsDirectToFan: compare(r, 'direct_to_fan') });
 }
 
 // G.4 centralized discovery sweep
@@ -86,23 +90,24 @@ for (const f of [0, 0.25, 0.5, 0.75, 1, 1.5, 2]) {
 // G.5 fine-grained crossover buckets (win rate and mean revenue by audience)
 resetPlatforms();
 const aud = baseAudiences(GRID);
-const edges = [1_500, 2_000, 2_500, 3_000, 3_500, 4_000, 4_500, 5_000, 6_000, 7_000,
+const edges = [100, 250, 500, 750, 1_000, 1_500, 2_000, 2_500, 3_000, 3_500, 4_000, 4_500, 5_000, 6_000, 7_000,
   8_000, 9_000, 10_000, 12_500, 15_000, 20_000, 30_000, 50_000, 100_000];
 out.crossoverBuckets = [];
 for (let b = 0; b < edges.length - 1; b++) {
   const lo = edges[b], hi = edges[b + 1];
-  let n = 0, wins = 0, sx = 0, sy = 0;
-  for (let i = 0; i < aud.length; i++) {
-    if (aud[i] >= lo && aud[i] < hi) {
-      n++; sx += baseRes.ccrms[i]; sy += baseRes.centralised[i];
-      if (baseRes.ccrms[i] > baseRes.centralised[i]) wins++;
+  const row = { lo, hi };
+  for (const other of ['centralised', 'direct_to_fan']) {
+    let n = 0, wins = 0, sx = 0, sy = 0;
+    for (let i = 0; i < aud.length; i++) {
+      if (aud[i] >= lo && aud[i] < hi) {
+        n++; sx += baseRes.ccrms[i]; sy += baseRes[other][i];
+        if (baseRes.ccrms[i] > baseRes[other][i]) wins++;
+      }
     }
+    row.scenarios = n;
+    row[other] = { winRatePct: n ? (wins / n) * 100 : null, meanAdvantagePct: sy ? (sx / sy - 1) * 100 : null };
   }
-  out.crossoverBuckets.push({
-    lo, hi, scenarios: n,
-    winRatePct: n ? (wins / n) * 100 : null,
-    meanAdvantagePct: sy ? (sx / sy - 1) * 100 : null,
-  });
+  out.crossoverBuckets.push(row);
 }
 
 // G.7 Web3 marketplace sensitivity (CCRMS vs Web3)
@@ -128,7 +133,7 @@ for (const [label, patch] of web3Cases) {
 resetPlatforms();
 
 mkdirSync(RESULTS_DIR, { recursive: true });
-const file = join(RESULTS_DIR, `monte-carlo-appendix-g${noSecondary ? '-no-secondary' : ''}.json`);
+const file = join(RESULTS_DIR, `monte-carlo-appendix-g${withSecondary ? '-with-secondary' : ''}.json`);
 writeFileSync(file, JSON.stringify(out, null, 2) + '\n');
 console.log(JSON.stringify(out, null, 2));
 console.log(`Written: ${file}`);

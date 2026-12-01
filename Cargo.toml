@@ -1,17 +1,20 @@
+# Started from the Polkadot SDK parachain template by Parity Technologies
+# (https://github.com/paritytech/polkadot-sdk-parachain-template, Unlicense).
 [workspace.package]
-license = "MIT-0"
-authors = ["Parity Technologies <admin@parity.io>"]
-homepage = "https://paritytech.github.io/polkadot-sdk/"
-repository = "https://github.com/paritytech/polkadot-sdk-parachain-template.git"
+license = "MIT"
+authors = ["Ryc Brownrigg <ryc@brownrigg.net>"]
+homepage = "https://github.com/RycBrownrigg/content-rights-parachain"
+repository = "https://github.com/RycBrownrigg/content-rights-parachain.git"
 edition = "2021"
 
 [workspace]
-default-members = ["pallets/content-rights", "pallets/rights-verifier", "pallets/rights-client", "runtime", "integration-tests"]
+default-members = ["pallets/content-rights", "pallets/rights-verifier", "pallets/rights-client", "primitives/ether-payment", "runtime", "integration-tests"]
 members = [
     "node",
     "pallets/content-rights",
     "pallets/rights-verifier",
     "pallets/rights-client",
+    "primitives/ether-payment",
     "runtime",
     "integration-tests",
 ]
@@ -22,6 +25,7 @@ parachain-template-runtime = { path = "./runtime", default-features = false }
 pallet-content-rights = { path = "./pallets/content-rights", default-features = false }
 pallet-rights-verifier = { path = "./pallets/rights-verifier", default-features = false }
 pallet-rights-client = { path = "./pallets/rights-client", default-features = false }
+ccrms-ether-payment = { path = "./primitives/ether-payment", default-features = false }
 clap = { version = "4.5.13" }
 color-print = { version = "0.3.4" }
 docify = { version = "0.2.9" }

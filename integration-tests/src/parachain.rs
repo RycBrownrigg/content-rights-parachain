@@ -20,11 +20,16 @@ use sp_runtime::{
 use xcm::latest::prelude::*;
 use xcm_builder::{
 	AccountId32Aliases, AllowKnownQueryResponses, AllowTopLevelPaidExecutionFrom, DescribeAllTerminal,
-	DescribeFamily, EnsureXcmOrigin, FixedRateOfFungible, FixedWeightBounds,
-	FrameTransactionalProcessor, FungibleAdapter, HashedDescription, IsConcrete,
-	NativeAsset, ParentIsPreset, SignedAccountId32AsNative, SignedToAccountId32,
-	SovereignSignedViaLocation, TakeWeightCredit, TrailingSetTopicAsId, WithComputedOrigin,
+	DescribeFamily, EnsureXcmOrigin, ExternalConsensusLocationsConverterFor, FixedRateOfFungible,
+	FixedWeightBounds, FrameTransactionalProcessor, FungibleAdapter, FungiblesAdapter,
+	HashedDescription, IsConcrete, MatchedConvertedConcreteId, NativeAsset, NoChecking,
+	ParentIsPreset, SignedAccountId32AsNative, SignedToAccountId32, SovereignSignedViaLocation,
+	StartsWithExplicitGlobalConsensus, TakeWeightCredit, TrailingSetTopicAsId, WithComputedOrigin,
 };
+use xcm_executor::traits::{Identity, JustTry};
+use ccrms_ether_payment::{EtherFeeRate, EthereumAssetsFrom, FixedRateExchange, RelayTokenFrom};
+use frame_support::traits::Equals;
+use sp_runtime::traits::AccountIdConversion;
 use xcm_executor::XcmExecutor;
 use xcm_simulator::mock_message_queue;
 
@@ -56,6 +61,33 @@ impl pallet_balances::Config for Runtime {
 impl mock_message_queue::Config for Runtime {
 	type RuntimeEvent = RuntimeEvent;
 	type XcmExecutor = XcmExecutor<XcmConfig>;
+}
+
+// --- Foreign assets: Ether bridged from Ethereum (matches production) ---
+
+impl pallet_assets::Config for Runtime {
+	type RuntimeEvent = RuntimeEvent;
+	type Balance = Balance;
+	type RemoveItemsLimit = ConstU32<1000>;
+	type AssetId = Location;
+	type AssetIdParameter = Location;
+	type ReserveData = ();
+	type Currency = Balances;
+	type CreateOrigin = AsEnsureOriginWithArg<frame_system::EnsureSigned<AccountId>>;
+	type ForceOrigin = EnsureRoot<AccountId>;
+	type AssetDeposit = ConstU128<1>;
+	type AssetAccountDeposit = ConstU128<1>;
+	type MetadataDepositBase = ConstU128<1>;
+	type MetadataDepositPerByte = ConstU128<1>;
+	type ApprovalDeposit = ConstU128<1>;
+	type StringLimit = ConstU32<50>;
+	type Holder = ();
+	type Freezer = ();
+	type Extra = ();
+	type WeightInfo = ();
+	type CallbackHandle = ();
+	#[cfg(feature = "runtime-benchmarks")]
+	type BenchmarkHelper = ccrms_ether_payment::LocationAssetBenchmarkHelper;
 }
 
 // --- pallet-nfts (required by pallet-content-rights) ---
@@ -118,6 +150,21 @@ parameter_types! {
 	// Low rate for testing — 1 token per second, 1 per MB
 	pub KsmPerSecondPerByte: (AssetId, u128, u128) =
 		(AssetId(KsmLocation::get()), 1, 1);
+	// Ether bridged from Ethereum through AssetHub (matches production).
+	pub EthereumNetwork: NetworkId = NetworkId::Ethereum { chain_id: 11_155_111 };
+	pub EtherLocation: Location = Location::new(2, [GlobalConsensus(EthereumNetwork::get())]);
+	pub AssetHubLocation: Location = Location::new(1, [Parachain(1000)]);
+	pub UniversalAliasPair: (Location, Junction) =
+		(AssetHubLocation::get(), GlobalConsensus(EthereumNetwork::get()));
+	// Execution fee in Ether: 0.001 ETH per second of weight, 0.000001 ETH per MB of proof.
+	pub const EtherPerSecond: u128 = 1_000_000_000_000_000;
+	pub const EtherPerMb: u128 = 1_000_000_000_000;
+	// Test rate: 1,000,000 wei buys one native base unit.
+	pub const EtherToNativeRate: (u128, u128) = (1, 1_000_000);
+	pub const ExchangePalletId: frame_support::PalletId = frame_support::PalletId(*b"ccrms/ex");
+	pub ExchangePot: AccountId = ExchangePalletId::get().into_account_truncating();
+	// Unused: ForeignAssetsTransactor does no teleport checking (NoChecking).
+	pub CheckingAccount: AccountId = frame_support::PalletId(*b"py/xcmch").into_account_truncating();
 }
 
 pub type LocationToAccountId = (
@@ -131,6 +178,9 @@ pub type LocationToAccountId = (
 	// a user location on a sibling chain, (1, [Parachain(n), AccountId32]),
 	// converts to a per-user account derived by hashing its description.
 	HashedDescription<AccountId, DescribeFamily<DescribeAllTerminal>>,
+	// Matches production: locations on another consensus system, e.g. an
+	// Ethereum account (2, [GlobalConsensus(Ethereum), AccountKey20]).
+	ExternalConsensusLocationsConverterFor<UniversalLocation, AccountId>,
 );
 
 pub type LocalAssetTransactor = FungibleAdapter<
@@ -139,6 +189,22 @@ pub type LocalAssetTransactor = FungibleAdapter<
 	LocationToAccountId,
 	AccountId,
 	(),
+>;
+
+/// Ethereum assets held in `ForeignAssets`, keyed by their location (matches production).
+pub type ForeignAssetsTransactor = FungiblesAdapter<
+	ForeignAssets,
+	MatchedConvertedConcreteId<
+		Location,
+		Balance,
+		StartsWithExplicitGlobalConsensus<EthereumNetwork>,
+		Identity,
+		JustTry,
+	>,
+	LocationToAccountId,
+	AccountId,
+	NoChecking,
+	CheckingAccount,
 >;
 
 type XcmOriginToCallOrigin = (
@@ -168,14 +234,23 @@ impl xcm_executor::Config for XcmConfig {
 	type RuntimeCall = RuntimeCall;
 	type XcmSender = XcmRouter;
 	type XcmEventEmitter = XcmPallet;
-	type AssetTransactor = LocalAssetTransactor;
+	type AssetTransactor = (LocalAssetTransactor, ForeignAssetsTransactor);
 	type OriginConverter = XcmOriginToCallOrigin;
-	type IsReserve = NativeAsset;
+	type IsReserve = (
+		NativeAsset,
+		EthereumAssetsFrom<AssetHubLocation, EthereumNetwork>,
+		RelayTokenFrom<AssetHubLocation>,
+	);
 	type IsTeleporter = ();
 	type UniversalLocation = UniversalLocation;
 	type Barrier = Barrier;
 	type Weigher = FixedWeightBounds<UnitWeightCost, RuntimeCall, MaxInstructions>;
-	type Trader = FixedRateOfFungible<KsmPerSecondPerByte, ()>;
+	// Ether first: the KSM test rate rounds every fee to zero, so it would
+	// otherwise accept any payment, Ether included, for free.
+	type Trader = (
+		FixedRateOfFungible<EtherFeeRate<EtherLocation, EtherPerSecond, EtherPerMb>, ()>,
+		FixedRateOfFungible<KsmPerSecondPerByte, ()>,
+	);
 	type ResponseHandler = XcmPallet;
 	type AssetTrap = XcmPallet;
 	type AssetClaims = XcmPallet;
@@ -183,10 +258,18 @@ impl xcm_executor::Config for XcmConfig {
 	type PalletInstancesInfo = AllPalletsWithSystem;
 	type MaxAssetsIntoHolding = MaxAssetsIntoHolding;
 	type AssetLocker = ();
-	type AssetExchanger = ();
+	type AssetExchanger = FixedRateExchange<
+		EtherLocation,
+		KsmLocation,
+		EtherToNativeRate,
+		ExchangePot,
+		ForeignAssets,
+		Balances,
+		AccountId,
+	>;
 	type FeeManager = ();
 	type MessageExporter = ();
-	type UniversalAliases = Nothing;
+	type UniversalAliases = Equals<UniversalAliasPair>;
 	type CallDispatcher = RuntimeCall;
 	type SafeCallFilter = Everything;
 	type Aliasers = Nothing;
@@ -276,6 +359,7 @@ construct_runtime! {
 		Nfts: pallet_nfts,
 		ContentRights: pallet_content_rights,
 		RightsClient: pallet_rights_client,
+		ForeignAssets: pallet_assets,
 	}
 }
 
@@ -289,6 +373,8 @@ pub fn new_ext(para_id: u32) -> sp_io::TestExternalities {
 			(AccountId32::from([1u8; 32]), 1_000_000_000_000),
 			(AccountId32::from([2u8; 32]), 1_000_000_000_000),
 			(AccountId32::from([3u8; 32]), 1_000_000_000_000),
+			// The fixed-rate exchange account, which sells the native token for Ether.
+			(ExchangePot::get(), 1_000_000_000_000),
 		],
 		dev_accounts: None,
 	}
@@ -299,6 +385,14 @@ pub fn new_ext(para_id: u32) -> sp_io::TestExternalities {
 	ext.execute_with(|| {
 		System::set_block_number(1);
 		MsgQueue::set_para_id(para_id.into());
+		// Register Ether as a sufficient foreign asset (production: sudo or genesis).
+		frame_support::assert_ok!(ForeignAssets::force_create(
+			RuntimeOrigin::root(),
+			EtherLocation::get(),
+			AccountId32::from([1u8; 32]),
+			true,
+			1,
+		));
 	});
 	ext
 }

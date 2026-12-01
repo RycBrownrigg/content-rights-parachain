@@ -3,10 +3,16 @@
  *
  * Simulates 1,000 creators over 10,000 iterations to quantify potential
  * creator savings under the CCRMS unified-rights-token model compared to
- * centralised platforms, existing Web3 marketplaces, and bridge-based solutions.
+ * direct-to-fan platforms (the headline comparator), centralised streaming
+ * platforms, existing Web3 marketplaces, and bridge-based solutions.
+ *
+ * The default run is the prototype as built: no secondary-sale stream,
+ * because transfer_ownership pays creators no resale royalty (Appendix E.7).
+ * --with-secondary adds the secondary-sale stream to every platform.
  *
  * Models four competing dynamics that create genuine trade-offs:
- *   1. Platform fees (centralised 30-45%, Web3 marketplace 0-2.5%, CCRMS 1-5%)
+ *   1. Platform fees (direct-to-fan 8-18%, centralised 30-45%,
+ *      Web3 marketplace 0-2.5%, CCRMS 1-5%)
  *   2. Discovery/network effects (centralised algorithms boost audience)
  *   3. On-chain transaction costs (CCRMS cost per tx scales with volume)
  *   4. Subscriber churn (centralised has stickier UX, lower churn)
@@ -123,9 +129,27 @@ const NUM_ITERATIONS = 10_000;
  *                             more than large ones (realistic: algorithm helps you get found,
  *                             but doesn't scale your existing fanbase)
  *   churnLow/High          — monthly subscriber churn rate (higher = worse retention)
- *   txCostPerUnit          — marginal cost per transaction in USD
+ *   txCostLow/High         — marginal cost per transaction in USD (uniform draw per iteration)
  */
 const PLATFORMS = {
+  direct_to_fan: {
+    // Headline comparator: platforms where creators sell subscriptions and
+    // one-off content directly to their own audience. Platform fees 5-15%:
+    // Buy Me a Coffee 5%; Patreon 10% for creators joining after 4 Aug 2025;
+    // Substack 10%; Gumroad 10% + $0.50 (5% above $20,000 a month);
+    // Bandcamp 15% digital (10% physical, and after $5,000). Card processing
+    // adds about 2.9% + $0.30 per payment (Patreon, Gumroad and Substack help
+    // pages, accessed November 2026). Fee = 5-15% + 3% processing = 8-18%;
+    // the $0.30 card fee is the cost per transaction.
+    feeLow: 0.08,
+    feeHigh: 0.18,
+    discoveryAddLow: 100,
+    discoveryAddHigh: 500, // little algorithmic discovery: creators bring their own audience
+    churnLow: 0.02,
+    churnHigh: 0.05, // same card-based payment UX as centralised
+    txCostLow: 0.3,
+    txCostHigh: 0.3, // card fixed fee per payment
+  },
   centralised: {
     feeLow: 0.3,
     feeHigh: 0.45,
@@ -133,7 +157,8 @@ const PLATFORMS = {
     discoveryAddHigh: 3_000, // algorithm adds 500-3k viewers
     churnLow: 0.02,
     churnHigh: 0.05, // 2-5% monthly churn (sticky UX)
-    txCostPerUnit: 0.0, // near-zero marginal cost
+    txCostLow: 0.0,
+    txCostHigh: 0.0, // processing included in the platform fee
   },
   web3: {
     // Marketplace fees 0–2.5%: OpenSea 0% (promotional; originally 2.5%),
@@ -147,7 +172,8 @@ const PLATFORMS = {
     discoveryAddHigh: 800, // marketplace adds some discovery
     churnLow: 0.05,
     churnHigh: 0.1, // moderate churn
-    txCostPerUnit: 0.005, // gas fees per tx (~$0.005 L2)
+    txCostLow: 0.005,
+    txCostHigh: 0.005, // gas fees per tx (~$0.005 L2)
   },
   bridge_based: {
     feeLow: 0.08,
@@ -156,7 +182,8 @@ const PLATFORMS = {
     discoveryAddHigh: 400, // minimal discovery
     churnLow: 0.06,
     churnHigh: 0.12, // higher churn (bridge friction)
-    txCostPerUnit: 0.02, // bridge + gas fees
+    txCostLow: 0.02,
+    txCostHigh: 0.02, // bridge + gas fees
   },
   ccrms: {
     feeLow: 0.01,
@@ -165,7 +192,10 @@ const PLATFORMS = {
     discoveryAddHigh: 200, // organic only, minimal
     churnLow: 0.04,
     churnHigh: 0.08, // self-custody friction adds churn
-    txCostPerUnit: 0.001, // parachain tx fees (~$0.001)
+    // Measured transaction fees on the test network: 0.004-0.009 UNIT per
+    // operation (results/fee-report.json, 15 Oct 2026), valued at $1 per UNIT.
+    txCostLow: 0.004,
+    txCostHigh: 0.009,
   },
 };
 
@@ -175,6 +205,9 @@ const STREAM_WEIGHTS = {
   secondary: 0.2,
 };
 
+/** Comparators reported against CCRMS (headline first). */
+const COMPARATORS = ["direct_to_fan", "centralised"];
+
 const DEFAULT_PARAMS = {
   // Creator base audience (before discovery multiplier)
   audienceMu: 1_000,
@@ -182,16 +215,22 @@ const DEFAULT_PARAMS = {
   // Content price per unit
   priceLow: 1.0,
   priceHigh: 50.0,
-  // Subscription adoption rate: beta(a, b)
-  subAlpha: 2.0,
-  subBeta: 5.0,
-  // PPV conversion rate: beta(a, b)
-  ppvAlpha: 1.0,
-  ppvBeta: 10.0,
+  // Subscription adoption rate: beta(a, b). Patreon's data science lead puts
+  // the share of a creator's audience that becomes paying members at
+  // 0.005-2.5% (Patreon Creator Hub). Beta(1.5, 98.5): mean 1.5%, about 95%
+  // of draws below 3.7%. (Previously Beta(2, 5), mean 28.6%, unsourced.)
+  subAlpha: 1.5,
+  subBeta: 98.5,
+  // PPV conversion rate: beta(a, b). No published source, so set equal to
+  // subscription conversion: Beta(1.5, 98.5), mean 1.5%.
+  // (Previously Beta(1, 10), mean 9.1%.)
+  ppvAlpha: 1.5,
+  ppvBeta: 98.5,
   // Secondary-sale probability: exponential with rate lambda (mean 1/lambda),
-  // capped at 1.0. lambda = 10 gives a mean of about 0.1. (Before this fix the
-  // value was 0.1, i.e. mean 10, so about 90% of draws hit the cap.)
-  resaleLambda: 10,
+  // capped at 1.0. lambda = 100 gives a mean of 1%, the same order as the
+  // conversion rates above. (Previously lambda = 10, mean 10%; before commit
+  // 52454ea, 0.1, mean 10, so about 90% of draws hit the cap.)
+  resaleLambda: 100,
   // Subscription period (months) — churn compounds over this duration
   subMonths: 12,
   // Simulation dimensions
@@ -250,6 +289,7 @@ function simulateCreatorRevenue(params = DEFAULT_PARAMS, rng = createRng(42)) {
         cfg.discoveryAddHigh,
       );
       const churnRate = uniformSample(rng, cfg.churnLow, cfg.churnHigh);
+      const txCost = uniformSample(rng, cfg.txCostLow, cfg.txCostHigh);
       const retention = 1.0 - feeRate;
 
       // Subscriber retention over the subscription period (compounding monthly churn)
@@ -283,13 +323,17 @@ function simulateCreatorRevenue(params = DEFAULT_PARAMS, rng = createRng(42)) {
         const grossRevenue = subRevGross + ppvRevGross + secRevGross;
 
         // Total transactions = subscribers + PPV buyers + secondary buyers
+        // (no secondary buyers when the secondary-sale stream is switched off)
         const totalTx =
-          audience * (subRate[idx] + ppvRate[idx] + resaleProb[idx]);
+          audience *
+          (subRate[idx] +
+            ppvRate[idx] +
+            (STREAM_WEIGHTS.secondary > 0 ? resaleProb[idx] : 0));
 
         // Net = gross × (1 - platform fee) − transaction costs
         net[idx] = Math.max(
           0,
-          grossRevenue * retention - totalTx * cfg.txCostPerUnit,
+          grossRevenue * retention - totalTx * txCost,
         );
       }
     }
@@ -389,7 +433,7 @@ function breakEvenAnalysis(results, nCreators, nIterations) {
  * Analyses which creator audience sizes favour CCRMS vs centralised.
  * Buckets creators by base audience size and reports win rate per bucket.
  */
-function creatorSizeAnalysis(results, params, rng) {
+function creatorSizeAnalysis(results, params, rng, other = "centralised") {
   // Re-run with a fresh RNG to get matched base audiences
   const analysisRng = createRng(42);
   const n = params.nCreators;
@@ -421,7 +465,7 @@ function creatorSizeAnalysis(results, params, rng) {
   ];
 
   const ccrms = results.ccrms;
-  const cent = results.centralised;
+  const cent = results[other];
 
   return buckets
     .map(({ label, lo, hi }) => {
@@ -443,6 +487,7 @@ function creatorSizeAnalysis(results, params, rng) {
         ccrmsWinRate: total ? wins / total : 0,
         ccrmsMeanRev: total ? ccrmsMean / total : 0,
         centMeanRev: total ? centMean / total : 0,
+        vs: other,
       };
     })
     .filter((b) => b.count > 0);
@@ -478,15 +523,20 @@ function sensitivityAnalysis() {
 
       const len = p.nCreators * p.nIterations;
       let ccrmsMean = 0,
-        centMean = 0;
-      let ccrmsWins = 0;
+        centMean = 0,
+        d2fMean = 0;
+      let ccrmsWins = 0,
+        d2fWins = 0;
       for (let i = 0; i < len; i++) {
         ccrmsMean += res.ccrms[i];
         centMean += res.centralised[i];
+        d2fMean += res.direct_to_fan[i];
         if (res.ccrms[i] > res.centralised[i]) ccrmsWins++;
+        if (res.ccrms[i] > res.direct_to_fan[i]) d2fWins++;
       }
       ccrmsMean /= len;
       centMean /= len;
+      d2fMean /= len;
 
       rows.push({
         parameter: paramName,
@@ -497,6 +547,9 @@ function sensitivityAnalysis() {
           ? ((ccrmsMean - centMean) / centMean) * 100
           : 0,
         ccrmsWinRate: ccrmsWins / len,
+        directToFanMeanRevenue: d2fMean,
+        savingPctVsDirectToFan: d2fMean ? ((ccrmsMean - d2fMean) / d2fMean) * 100 : 0,
+        ccrmsWinRateVsDirectToFan: d2fWins / len,
       });
     }
   }
@@ -569,7 +622,7 @@ function printSummary(summaries, savings, breakEven, sizeAnalysis) {
   }
 
   console.log(
-    "\n--- Creator Size Analysis (CCRMS vs Centralised by audience bucket) ---",
+    `\n--- Creator Size Analysis (CCRMS vs ${sizeAnalysis[0].vs} by audience bucket) ---`,
   );
   console.log(
     `  ${padEnd("Bucket", 22)} ${padEnd("Scenarios", 12)} ${padEnd("CCRMS Win%", 12)} ${padEnd("CCRMS Mean ($)", 16)} ${padEnd("Cent. Mean ($)", 16)}`,
@@ -611,11 +664,12 @@ function main() {
   );
   const noSensitivity = args.includes("--no-sensitivity");
   const noCsv = args.includes("--no-csv");
-  // --no-secondary: drop the secondary-sale stream ("prototype as built":
-  // transfer_ownership pays creators no resale royalty; Appendix E.7).
-  const noSecondary = args.includes("--no-secondary");
-  if (noSecondary) STREAM_WEIGHTS.secondary = 0;
-  const suffix = noSecondary ? "-no-secondary" : "";
+  // Default: the prototype as built, with no secondary-sale stream
+  // (transfer_ownership pays creators no resale royalty; Appendix E.7).
+  // --with-secondary: credit every platform with a secondary-sale stream.
+  const withSecondary = args.includes("--with-secondary");
+  if (!withSecondary) STREAM_WEIGHTS.secondary = 0;
+  const suffix = withSecondary ? "-with-secondary" : "";
 
   const rng = createRng(seed);
   const params = { ...DEFAULT_PARAMS };
@@ -632,8 +686,17 @@ function main() {
     params.nCreators,
     params.nIterations,
   );
-  const sizeAnalysis = creatorSizeAnalysis(results, params, rng);
-  printSummary(summaries, savings, breakEven, sizeAnalysis);
+  const sizeAnalyses = COMPARATORS.map((c) =>
+    creatorSizeAnalysis(results, params, rng, c),
+  );
+  const sizeAnalysis = sizeAnalyses.flat();
+  printSummary(summaries, savings, breakEven, sizeAnalyses[0]);
+  console.log(`\n--- Creator Size Analysis (CCRMS vs ${COMPARATORS[1]} by audience bucket) ---`);
+  for (const b of sizeAnalyses[1]) {
+    console.log(
+      `  ${padEnd(b.bucket, 22)} ${pad(b.count.toLocaleString(), 10)} ${pad((b.ccrmsWinRate * 100).toFixed(1) + "%", 10)} ${pad(fmt(b.ccrmsMeanRev), 14)} ${pad(fmt(b.centMeanRev), 14)}`,
+    );
+  }
 
   let sensitivity = [];
   if (!noSensitivity) {
@@ -672,9 +735,10 @@ function main() {
       sizeAnalysis.map((b) => ({
         bucket: b.bucket,
         scenario_count: b.count,
+        vs_platform: b.vs,
         ccrms_win_rate: b.ccrmsWinRate,
         ccrms_mean_revenue: b.ccrmsMeanRev,
-        centralised_mean_revenue: b.centMeanRev,
+        comparator_mean_revenue: b.centMeanRev,
       })),
     );
     if (sensitivity.length) {
@@ -687,6 +751,9 @@ function main() {
           centralised_mean_revenue: s.centralisedMeanRevenue,
           saving_pct_vs_centralised: s.savingPctVsCentralised,
           ccrms_win_rate: s.ccrmsWinRate,
+          direct_to_fan_mean_revenue: s.directToFanMeanRevenue,
+          saving_pct_vs_direct_to_fan: s.savingPctVsDirectToFan,
+          ccrms_win_rate_vs_direct_to_fan: s.ccrmsWinRateVsDirectToFan,
         })),
       );
     }
@@ -704,6 +771,7 @@ export {
   DEFAULT_PARAMS,
   PLATFORMS,
   STREAM_WEIGHTS,
+  COMPARATORS,
   createRng,
   lognormalSample,
   uniformSample,

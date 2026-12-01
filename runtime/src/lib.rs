@@ -278,6 +278,10 @@ mod runtime {
 	pub type Balances = pallet_balances;
 	#[runtime::pallet_index(11)]
 	pub type TransactionPayment = pallet_transaction_payment;
+	// Foreign assets, keyed by XCM location: Ether bridged from Ethereum by
+	// Snowbridge, held with AssetHub as its reserve.
+	#[runtime::pallet_index(12)]
+	pub type ForeignAssets = pallet_assets;
 
 	// Governance
 	#[runtime::pallet_index(15)]

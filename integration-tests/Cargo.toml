@@ -2,7 +2,7 @@
 name = "content-rights-xcm-tests"
 description = "XCM integration tests for cross-chain content rights flows."
 version = "0.1.0"
-license = "Unlicense"
+license = "MIT"
 authors.workspace = true
 edition.workspace = true
 publish = false
@@ -19,6 +19,7 @@ polkadot-sdk = { workspace = true, features = [
   "runtime",
   "frame-support",
   "frame-system",
+  "pallet-assets",
   "pallet-balances",
   "pallet-message-queue",
   "pallet-nfts",
@@ -37,10 +38,12 @@ polkadot-sdk = { workspace = true, features = [
 # Local pallets
 pallet-content-rights = { workspace = true, features = ["std"] }
 pallet-rights-client = { workspace = true, features = ["std"] }
+ccrms-ether-payment = { workspace = true, features = ["std"] }
 
 [features]
 runtime-benchmarks = [
   "pallet-content-rights/runtime-benchmarks",
   "pallet-rights-client/runtime-benchmarks",
+  "ccrms-ether-payment/runtime-benchmarks",
   "polkadot-sdk/runtime-benchmarks",
 ]

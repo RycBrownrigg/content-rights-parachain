@@ -2,7 +2,7 @@
 name = "parachain-template-runtime"
 description = "A parachain runtime template built with Substrate and Cumulus, part of Polkadot Sdk."
 version = "0.1.0"
-license = "Unlicense"
+license = "MIT"
 authors.workspace = true
 homepage.workspace = true
 repository.workspace = true
@@ -25,7 +25,8 @@ log = { workspace = true }
 pallet-content-rights.workspace = true
 pallet-rights-verifier.workspace = true
 pallet-rights-client.workspace = true
-polkadot-sdk = { workspace = true, features = ["cumulus-pallet-aura-ext", "cumulus-pallet-session-benchmarking", "cumulus-pallet-weight-reclaim", "cumulus-pallet-xcm", "cumulus-pallet-xcmp-queue", "cumulus-primitives-aura", "cumulus-primitives-core", "cumulus-primitives-utility", "frame-metadata-hash-extension", "pallet-aura", "pallet-authorship", "pallet-balances", "pallet-collator-selection", "pallet-message-queue", "pallet-nfts", "pallet-revive", "pallet-session", "pallet-sudo", "pallet-timestamp", "pallet-transaction-payment", "pallet-transaction-payment-rpc-runtime-api", "pallet-xcm", "parachains-common", "polkadot-parachain-primitives", "polkadot-runtime-common", "runtime", "runtime-full", "staging-parachain-info", "staging-xcm", "staging-xcm-builder", "staging-xcm-executor"], default-features = false }
+ccrms-ether-payment.workspace = true
+polkadot-sdk = { workspace = true, features = ["cumulus-pallet-aura-ext", "cumulus-pallet-session-benchmarking", "cumulus-pallet-weight-reclaim", "cumulus-pallet-xcm", "cumulus-pallet-xcmp-queue", "cumulus-primitives-aura", "cumulus-primitives-core", "cumulus-primitives-utility", "frame-metadata-hash-extension", "pallet-assets", "pallet-aura", "pallet-authorship", "pallet-balances", "pallet-collator-selection", "pallet-message-queue", "pallet-nfts", "pallet-revive", "pallet-session", "pallet-sudo", "pallet-timestamp", "pallet-transaction-payment", "pallet-transaction-payment-rpc-runtime-api", "pallet-xcm", "parachains-common", "polkadot-parachain-primitives", "polkadot-runtime-common", "runtime", "runtime-full", "staging-parachain-info", "staging-xcm", "staging-xcm-builder", "staging-xcm-executor"], default-features = false }
 alloy-sol-types = { version = "1.5.4", default-features = false }
 scale-info = { features = ["derive"], workspace = true }
 # alloc feature so genesis presets work in WASM (chain spec builder calls into runtime WASM).
@@ -42,6 +43,7 @@ std = [
   "pallet-content-rights/std",
   "pallet-rights-verifier/std",
   "pallet-rights-client/std",
+  "ccrms-ether-payment/std",
   "cumulus-pallet-parachain-system/std",
   "serde_json/std",
 ]
@@ -51,6 +53,7 @@ runtime-benchmarks = [
   "pallet-content-rights/runtime-benchmarks",
   "pallet-rights-verifier/runtime-benchmarks",
   "pallet-rights-client/runtime-benchmarks",
+  "ccrms-ether-payment/runtime-benchmarks",
   "polkadot-sdk/runtime-benchmarks",
 ]
 

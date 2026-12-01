@@ -1,5 +1,5 @@
 # =============================================================================
-# .gitignore — Rust · Polkadot SDK / FRAME Pallets · ink! 6 Smart Contracts
+# .gitignore — Rust · Polkadot SDK / FRAME pallets · Node.js measurement scripts
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -7,7 +7,7 @@
 # -----------------------------------------------------------------------------
 /target/
 **/target/
-Cargo.lock          # remove this line if you are publishing a binary crate
+# Cargo.lock is committed: it pins the polkadot-sdk commit the results were measured on.
 **/*.rs.bk
 *.pdb
 
@@ -76,20 +76,8 @@ collator-data/
 .devnet/
 docker-volumes/
 
-# cargo-contract / ink! artefacts
-# ink! 6 places build output under <crate>/target by default,
-# but the CLI also writes alongside the manifest:
-**/*.contract
-**/*.wasm           # already covered above — kept explicit for clarity
-**/*.json           # generated metadata; remove if you track ABI files
-!**/artifacts/**/*.json   # keep hand-curated artifact snapshots
-
 # Node.js (polkadot-js test scripts)
 node_modules/
-
-# ink! end-to-end test cache
-e2e-tests/.cache/
-.drink/
 
 # cargo-dylint / clippy-driven lints local state
 .dylint_libs/
@@ -120,7 +108,8 @@ out/
 
 # VS Code
 .vscode/
-!.vscode/extensions.json   # keep recommended extensions list
+# keep the recommended extensions list
+!.vscode/extensions.json
 !.vscode/settings.json.example
 
 # Vim / Neovim
@@ -159,7 +148,8 @@ $RECYCLE.BIN/
 # -----------------------------------------------------------------------------
 .env
 .env.*
-!.env.example       # keep the documented template
+# keep the documented template
+!.env.example
 *.secret
 secrets/
 mnemonic.txt

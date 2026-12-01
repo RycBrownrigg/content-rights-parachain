@@ -23,7 +23,7 @@
 //
 // For more information, please refer to <http://unlicense.org>
 
-mod xcm_config;
+pub mod xcm_config;
 
 use crate::Address;
 use polkadot_sdk::{staging_parachain_info as parachain_info, staging_xcm as xcm, *};
@@ -66,7 +66,8 @@ use super::{
 	Runtime, RuntimeCall, RuntimeEvent, RuntimeFreezeReason,
 	RuntimeHoldReason, RuntimeOrigin, RuntimeTask, Session, SessionKeys, Signature, System,
 	WeightToFee, XcmpQueue, AVERAGE_ON_INITIALIZE_RATIO, EXISTENTIAL_DEPOSIT, HOURS,
-	MAXIMUM_BLOCK_WEIGHT, MICRO_UNIT, NORMAL_DISPATCH_RATIO, SLOT_DURATION, VERSION,
+	MAXIMUM_BLOCK_WEIGHT, MICRO_UNIT, MILLI_UNIT, NORMAL_DISPATCH_RATIO, SLOT_DURATION, UNIT,
+	VERSION,
 };
 use xcm_config::{RelayLocation, XcmOriginToTransactDispatchOrigin};
 
@@ -188,6 +189,44 @@ impl pallet_transaction_payment::Config for Runtime {
 	type FeeMultiplierUpdate = SlowAdjustingFeeUpdate<Self>;
 	type OperationalFeeMultiplier = ConstU8<5>;
 	type WeightInfo = ();
+}
+
+parameter_types! {
+	pub const ForeignAssetDeposit: Balance = 10 * UNIT;
+	pub const ForeignAssetAccountDeposit: Balance = EXISTENTIAL_DEPOSIT;
+	pub const ForeignAssetMetadataDepositBase: Balance = UNIT;
+	pub const ForeignAssetMetadataDepositPerByte: Balance = 10 * MILLI_UNIT;
+	pub const ForeignAssetApprovalDeposit: Balance = EXISTENTIAL_DEPOSIT;
+}
+
+/// Foreign assets keyed by XCM location. Only Root (sudo on the test network) can
+/// register one, so nobody can squat the Ether location; `xcm_config` decides which
+/// assets XCM may credit here (Ethereum assets, with AssetHub as the reserve).
+impl pallet_assets::Config for Runtime {
+	type RuntimeEvent = RuntimeEvent;
+	type Balance = Balance;
+	type RemoveItemsLimit = ConstU32<1000>;
+	type AssetId = xcm::latest::Location;
+	type AssetIdParameter = xcm::latest::Location;
+	type ReserveData = ();
+	type Currency = Balances;
+	type CreateOrigin = frame_support::traits::AsEnsureOriginWithArg<
+		frame_support::traits::NeverEnsureOrigin<AccountId>,
+	>;
+	type ForceOrigin = frame_system::EnsureRoot<AccountId>;
+	type AssetDeposit = ForeignAssetDeposit;
+	type AssetAccountDeposit = ForeignAssetAccountDeposit;
+	type MetadataDepositBase = ForeignAssetMetadataDepositBase;
+	type MetadataDepositPerByte = ForeignAssetMetadataDepositPerByte;
+	type ApprovalDeposit = ForeignAssetApprovalDeposit;
+	type StringLimit = ConstU32<50>;
+	type Holder = ();
+	type Freezer = ();
+	type Extra = ();
+	type WeightInfo = pallet_assets::weights::SubstrateWeight<Runtime>;
+	type CallbackHandle = ();
+	#[cfg(feature = "runtime-benchmarks")]
+	type BenchmarkHelper = ccrms_ether_payment::LocationAssetBenchmarkHelper;
 }
 
 impl pallet_sudo::Config for Runtime {

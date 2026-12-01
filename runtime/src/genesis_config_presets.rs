@@ -1,7 +1,8 @@
 use crate::{
 	AccountId, BalancesConfig, CollatorSelectionConfig, ParachainInfoConfig, PolkadotXcmConfig,
-	RuntimeGenesisConfig, SessionConfig, SessionKeys, SudoConfig, EXISTENTIAL_DEPOSIT,
+	RuntimeGenesisConfig, SessionConfig, SessionKeys, SudoConfig, EXISTENTIAL_DEPOSIT, UNIT,
 };
+use crate::configs::xcm_config::ExchangePot;
 
 use alloc::{vec, vec::Vec};
 
@@ -39,6 +40,8 @@ fn testnet_genesis(
 				.iter()
 				.cloned()
 				.map(|k| (k, 1u128 << 60))
+				// The fixed-rate exchange account sells UNIT for bridged Ether.
+				.chain(core::iter::once((ExchangePot::get(), 1_000_000 * UNIT)))
 				.collect::<Vec<_>>(),
 		},
 		parachain_info: ParachainInfoConfig { parachain_id: id },
