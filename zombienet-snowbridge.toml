@@ -39,6 +39,13 @@ balance = 2000000000000
 name = "bob"
 balance = 2000000000000
 
+# A third validator: the relay chain needs one backing group per parachain,
+# and this network has three (1013, 1000, 100). With two validators CCRMS
+# never gets backed and stalls at block 2-3.
+[[relaychain.nodes]]
+name = "charlie"
+balance = 2000000000000
+
 # ─── Bridge Hub (para 1013) ───────────────────────────────────────────────────
 
 [[parachains]]

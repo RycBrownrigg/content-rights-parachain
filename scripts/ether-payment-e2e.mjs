@@ -126,7 +126,8 @@ async function main() {
   console.log('(100000000000 base units of the relay token). See docs/ETHER_PAYMENT_E2E.md, step 5.\n');
 
   // --- 2. wait ---
-  const etherBefore = await etherBalance(api, user.address);
+  // Ether already there (e.g. a rerun after a timeout) counts as arrived.
+  const etherBefore = args.includes('--fresh') ? await etherBalance(api, user.address) : 0n;
   const deadline = Date.now() + WAIT_MINUTES * 60_000;
   let etherArrived = etherBefore;
   process.stdout.write('Waiting for Ether to arrive');
