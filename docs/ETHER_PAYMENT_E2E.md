@@ -74,14 +74,19 @@ The fixed rate, the fee rates and trusting AssetHub for the relay token are test
 
 Commit the results file, and the relayer and script logs if anything fails, so the dissertation can cite the run.
 
-## Run of 1-2 December 2026
+## Runs
 
-Ether left Ethereum: `Gateway.sendToken` to para 100 succeeded in block 319 (transaction `0x28c5ae2d…7f54`, events `TokenSent` and `OutboundMessageAccepted`, nonce 1). It was not delivered. The beacon relay could not complete its initial sync: the beacon state service never produced the block-root proof for slot 64, and the relay exited after 3 minutes (`proof not ready for over 3 minutes, restarting relayer`), so Bridge Hub's Ethereum light client stayed at the checkpoint and the Ethereum relay kept reporting `beacon header not finalized yet` for nonce 1. This is the same proof-timing problem as in March (session log, sections 11 and 17); it is in the local relayer setup, not in CCRMS. A next attempt should run the beacon relay under a loop that restarts it, and investigate why the state service does not serve the slot-64 proof.
+**3 December 2026: PASS.** `Gateway.sendToken` sent 0.1 ETH to para 100 at 11:27:53 (Ethereum block 216, transaction `0x28c5ae2d…7f54`). Bridge Hub executed the inbound message (nonce 1) at 11:44:14, about 16 minutes later, almost all of it waiting for Ethereum finality; AssetHub forwarded it and CCRMS credited the full 0.1 ETH in `ForeignAssets`, plus 0.137 UNIT left from the relay-token destination fee. The user swapped 0.0051 ETH for 5.1 UNIT and bought five views (content 1). Results: `scripts/perf/results/ether-payment-e2e-results.json`. The first swap attempt was rejected for transaction fees (`Inability to pay some fees`), probably because the fee remainder had not yet settled; the user was given 1 UNIT for fees from //Alice and the rerun passed. Transaction fees are paid in UNIT.
+
+**1-2 December 2026: not delivered.** The Ether left Ethereum (block 319) but the beacon relay never finished its initial sync: the beacon state service was started after finalization, so it never had the block-root proof for the checkpoint slot (64), and the relay exited after 3 minutes. A second attempt synced, but Lodestar stopped producing blocks after the Mac paused it: with no peers it treated itself as syncing and never recovered. `snowbridge-full-setup.sh` now starts the state service before finalization, restarts the beacon relay if it exits, runs Lodestar with `--sync.isSingleNode`, and keeps the Mac awake with `caffeinate` (`pkill caffeinate` afterwards).
 
 ## If it fails
 
 - **Nothing arrives on CCRMS:** check AssetHub events for `xcmpQueue.XcmpMessageSent` to para 100, then CCRMS `messageQueue.Processed`. `success: false` with `UntrustedReserveLocation` means the node was not rebuilt; `TooExpensive` means the destination fee is too small.
 - **`cast send` times out:** the local base fee is a few wei, so cast sets a tip below Geth's minimum and the transaction waits in the pool. Resend with the same `--nonce` and `--gas-price 5gwei --priority-gas-price 2gwei`.
 - **CCRMS stuck at block 2-3 ("no validators assigned to core"):** the relay chain needs one validator per parachain; `zombienet-snowbridge.toml` needs alice, bob and charlie.
+- **Beacon relay stuck on `proof not ready ... slot=64`:** the state service started too late; rerun the current `snowbridge-full-setup.sh`, which starts it before finalization.
+- **Lodestar log says `Node is syncing ... peers: 0` and the slot stops:** the beacon node fell behind (often because the Mac slept); it cannot recover with `--reset`. Rerun with the current setup script (`--sync.isSingleNode`, `caffeinate`).
+- **Swap rejected with `Inability to pay some fees`:** transaction fees are in UNIT; wait a block for the fee remainder to settle, or give the user a little UNIT, and rerun the test.
 - **Ether stays on AssetHub:** the Gateway call used destination 1000, or the HRMP channel AssetHub → 100 is missing.
 - **Swap fails:** the exchange account lacks UNIT (the script funds it with sudo), or the Ether wanted exceeds what arrived.

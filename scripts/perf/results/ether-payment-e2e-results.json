@@ -1,0 +1,26 @@
+{
+  "startedAt": "2026-12-03T18:47:20.095Z",
+  "ccrms": "ws://127.0.0.1:9990",
+  "recipient": "5HgeuRSsxNsAdrMVtXCvUynbFaXTe1BdV3Wo95MXRLzUWxcE",
+  "exchangePotUnitBefore": "1000000000000000000",
+  "contentId": 1,
+  "etherArrivedAt": "2026-12-03T18:48:09.214Z",
+  "etherReceivedWei": "100000000000000000",
+  "unitAfterArrival": "1137327913373",
+  "swap": {
+    "blockHash": "0xfc01394b04dc665ac8deab379ee4f3677b372d3a6150826fe6918c6be5a08a32",
+    "etherSpentWei": "5100000000000000",
+    "unitReceived": "5058918208864",
+    "note": "unitReceived is net of the execute transaction fee"
+  },
+  "purchase": {
+    "blockHash": "0x5808e5f4693cb784cf17b42ce6d050af41302dff37cba81c4a32af49e6ddaa58",
+    "viewPack": {
+      "viewsRemaining": 5,
+      "childItemId": 1
+    }
+  },
+  "exchangePotEtherWei": "5100000000000000",
+  "passed": true,
+  "finishedAt": "2026-12-03T18:49:35.397Z"
+}

@@ -39,6 +39,12 @@ echo "════════════════════════�
 # ─── Clean up ────────────────────────────────────────────────────────────────
 echo ""
 echo "[1/8] Cleaning up old processes..."
+# Keep the Mac awake for the whole run: sleep stalls the 8-validator beacon chain.
+if command -v caffeinate >/dev/null 2>&1; then
+  pkill -x caffeinate 2>/dev/null || true
+  caffeinate -dims &
+  echo "  caffeinate: Mac kept awake until you run 'pkill caffeinate' after the test."
+fi
 pkill -f "geth.*11155111" 2>/dev/null || true
 pkill -f "lodestar" 2>/dev/null || true
 pkill -f "beacon-state-service" 2>/dev/null || true
@@ -84,6 +90,9 @@ GENESIS_HASH=$(curl -s http://127.0.0.1:8545 -X POST -H 'Content-Type: applicati
   | python3 -c "import sys,json; print(json.load(sys.stdin)['result']['hash'])")
 GENESIS_TIME=$(gdate -d'+10second' +%s)
 
+# --sync.isSingleNode: this node has no peers. Without it, once Lodestar falls a
+# few epochs behind the wall clock (e.g. the Mac sleeps), it marks itself as
+# syncing, stops proposing, and with no peers to sync from never recovers.
 "$LODESTAR_DIR/lodestar" dev \
   --genesisValidators 8 --genesisTime "$GENESIS_TIME" --startValidators "0..7" \
   --enr.ip6 "127.0.0.1" --rest.address "0.0.0.0" \
@@ -94,6 +103,7 @@ GENESIS_TIME=$(gdate -d'+10second' +%s)
   --params.DENEB_FORK_EPOCH 0 --params.ELECTRA_FORK_EPOCH 0 --params.FULU_FORK_EPOCH 50000000 \
   --rest.namespace="*" --jwt-secret "$CONFIG_DIR/jwtsecret" \
   --chain.archiveStateEpochFrequency 1 --serveHistoricalState true \
+  --sync.isSingleNode \
   > "$OUTPUT_DIR/lodestar.log" 2>&1 &
 LODESTAR_PID=$!
 echo "  Lodestar PID: $LODESTAR_PID"
@@ -114,6 +124,48 @@ if [ "$SYNC_SIZE" != "512" ]; then
   echo "ERROR: Expected 512 sync committee size, got $SYNC_SIZE"
   exit 1
 fi
+
+# ─── Start beacon state service (before finalization) ────────────────────────
+# It must watch the chain from the start, so it caches a proof for every
+# finalized epoch as it happens. Started after finalization (as this script
+# did until December 2026), it never has the proof for the checkpoint slot
+# (e.g. slot 64) that the beacon relay needs for its initial sync, and the
+# relay exits ("proof not ready for over 3 minutes"). Session log, lesson 7.
+echo ""
+echo "[3b/8] Starting beacon state service (early, so it caches every finalized epoch)..."
+
+# Write corrected config (epoch numbers, not hex)
+cat > "$OUTPUT_DIR/beacon-state-service.json" << 'SVCEOF'
+{
+  "beacon": {
+    "endpoint": "http://127.0.0.1:9596",
+    "spec": {
+      "syncCommitteeSize": 512,
+      "slotsInEpoch": 32,
+      "epochsPerSyncCommitteePeriod": 256,
+      "forkVersions": { "deneb": 0, "electra": 0, "fulu": 5000000 }
+    },
+    "datastore": {
+      "location": "/tmp/snowbridge-local/beacon-state-data",
+      "maxEntries": 100
+    }
+  },
+  "http": { "port": 8080, "readTimeout": "30s", "writeTimeout": "60s" },
+  "cache": { "maxProofs": 1000, "proofTTLSeconds": 3600 },
+  "persist": { "enabled": true, "saveIntervalHours": 12, "maxEntries": 10 },
+  "watch": { "enabled": true, "pollIntervalSeconds": 12 }
+}
+SVCEOF
+
+$RELAY_BIN run beacon-state-service --config "$OUTPUT_DIR/beacon-state-service.json" > "$OUTPUT_DIR/beacon-state-svc.log" 2>&1 &
+STATE_SVC_PID=$!
+echo "  State service PID: $STATE_SVC_PID"
+
+# Wait for the state service to answer (it has no proofs until the first finalization)
+for i in $(seq 1 30); do
+  if curl -s -o /dev/null http://127.0.0.1:8080/health 2>/dev/null; then echo "  State service up."; break; fi
+  sleep 2
+done
 
 # ─── Deploy Gateway contracts ───────────────────────────────────────────────
 echo ""
@@ -147,45 +199,15 @@ while true; do
   sleep 60
 done
 
-# ─── Start beacon state service (immediately after finalization) ─────────────
-echo ""
-echo "[6/8] Starting beacon state service..."
-
-# Write corrected config (epoch numbers, not hex)
-cat > "$OUTPUT_DIR/beacon-state-service.json" << 'SVCEOF'
-{
-  "beacon": {
-    "endpoint": "http://127.0.0.1:9596",
-    "spec": {
-      "syncCommitteeSize": 512,
-      "slotsInEpoch": 32,
-      "epochsPerSyncCommitteePeriod": 256,
-      "forkVersions": { "deneb": 0, "electra": 0, "fulu": 5000000 }
-    },
-    "datastore": {
-      "location": "/tmp/snowbridge-local/beacon-state-data",
-      "maxEntries": 100
-    }
-  },
-  "http": { "port": 8080, "readTimeout": "30s", "writeTimeout": "60s" },
-  "cache": { "maxProofs": 1000, "proofTTLSeconds": 3600 },
-  "persist": { "enabled": true, "saveIntervalHours": 12, "maxEntries": 10 },
-  "watch": { "enabled": true, "pollIntervalSeconds": 12 }
-}
-SVCEOF
-
-$RELAY_BIN run beacon-state-service --config "$OUTPUT_DIR/beacon-state-service.json" > "$OUTPUT_DIR/beacon-state-svc.log" 2>&1 &
-STATE_SVC_PID=$!
-echo "  State service PID: $STATE_SVC_PID"
-
-# Wait for state service to be ready and cache proofs
-for i in $(seq 1 30); do
+# The state service has been watching since before finalization: wait until it
+# has cached proofs for the finalized epochs.
+for i in $(seq 1 60); do
   CACHE=$(curl -s http://127.0.0.1:8080/health 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin).get('proofCacheSize',0))" 2>/dev/null || echo "0")
   if [ "$CACHE" -gt 0 ] 2>/dev/null; then
-    echo "  State service ready (cached $CACHE proofs)."
+    echo "  State service has $CACHE cached proofs."
     break
   fi
-  sleep 2
+  sleep 5
 done
 
 # ─── Force beacon checkpoint on Bridge Hub ───────────────────────────────────
@@ -335,10 +357,16 @@ cat > "$OUTPUT_DIR/ethereum-relay.json" << 'ETHEOF'
 ETHEOF
 
 # Start beacon relay
-$RELAY_BIN run beacon \
-  --config "$OUTPUT_DIR/beacon-relay.json" \
-  --substrate.private-key "//BeaconRelay" \
-  > "$OUTPUT_DIR/beacon-relay.log" 2>&1 &
+# The relayer exits when it gives up on a proof and expects to be restarted,
+# so run it in a loop.
+( while true; do
+    $RELAY_BIN run beacon \
+      --config "$OUTPUT_DIR/beacon-relay.json" \
+      --substrate.private-key "//BeaconRelay" \
+      >> "$OUTPUT_DIR/beacon-relay.log" 2>&1
+    echo "{\"message\":\"beacon relay exited; restarting in 10 s\"}" >> "$OUTPUT_DIR/beacon-relay.log"
+    sleep 10
+  done ) &
 BEACON_RELAY_PID=$!
 echo "  Beacon relay PID: $BEACON_RELAY_PID"
 
