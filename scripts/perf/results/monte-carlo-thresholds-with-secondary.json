@@ -1,0 +1,67 @@
+{
+  "seed": 42,
+  "grid": {
+    "nCreators": 1000,
+    "nIterations": 10000
+  },
+  "withSecondary": true,
+  "renewalFailureVsDirectToFan": 0.014697265625,
+  "directToFanMultiplierVsDirectToFan": 1.170013427734375,
+  "streamingMultiplierVsCentralised": 1.547393798828125,
+  "discoveryCalibrations": [
+    {
+      "vs": "direct_to_fan",
+      "calibration": "none",
+      "multiplier": 1,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 1734.6607884740445,
+      "advantagePct": 16.99750522419514,
+      "winRate": 1
+    },
+    {
+      "vs": "direct_to_fan",
+      "calibration": "patreon",
+      "multiplier": 1.1111111111111112,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 1927.4008760821273,
+      "advantagePct": 5.29775470178353,
+      "winRate": 0.89754
+    },
+    {
+      "vs": "direct_to_fan",
+      "calibration": "substack",
+      "multiplier": 1.3333333333333333,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 2312.8810512985647,
+      "advantagePct": -12.25187108184752,
+      "winRate": 0.1394272
+    },
+    {
+      "vs": "centralised",
+      "calibration": "low",
+      "multiplier": 1.1904761904761905,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 1561.314723596014,
+      "advantagePct": 29.98723549744191,
+      "winRate": 1
+    },
+    {
+      "vs": "centralised",
+      "calibration": "central",
+      "multiplier": 2,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 2623.0087356412605,
+      "advantagePct": -22.62664553723569,
+      "winRate": 0
+    },
+    {
+      "vs": "centralised",
+      "calibration": "high",
+      "multiplier": 5,
+      "ccrmsMean": 2029.509846616985,
+      "comparatorMean": 6557.521839103306,
+      "advantagePct": -69.050658214895,
+      "winRate": 0
+    }
+  ]
+}

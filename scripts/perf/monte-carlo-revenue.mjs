@@ -13,9 +13,18 @@
  * Models four competing dynamics that create genuine trade-offs:
  *   1. Platform fees (direct-to-fan 8-18%, centralised 30-45%,
  *      Web3 marketplace 0-2.5%, CCRMS 1-5%)
- *   2. Discovery/network effects (centralised algorithms boost audience)
- *   3. On-chain transaction costs (CCRMS cost per tx scales with volume)
- *   4. Subscriber churn (centralised has stickier UX, lower churn)
+ *   2. Discovery: a multiplier on the creator's audience, calibrated on
+ *      published shares of consumption driven by platform recommendation
+ *      (December 2026 revision; previously a flat, unsourced follower bonus)
+ *   3. Transaction costs (card fee per payment; on-chain fee per operation)
+ *   4. Subscriber churn = voluntary + involuntary (Recurly benchmarks);
+ *      on-chain involuntary churn (failed renewals) has no published source,
+ *      so the headline sets it equal to card platforms and the threshold
+ *      at which CCRMS matches direct-to-fan is reported instead
+ *
+ * Results are reported as two thresholds (renewal-failure rate vs
+ * direct-to-fan; streaming discovery multiplier vs centralised) and at three
+ * streaming calibrations (low / central / high).
  *
  * @module monte-carlo-revenue
  *
@@ -124,13 +133,45 @@ const NUM_ITERATIONS = 10_000;
 /**
  * Each platform has:
  *   feeLow/feeHigh         — fraction taken by platform (uniform draw per iteration)
- *   discoveryAddLow/High   — additional audience gained via discovery (added, not multiplied)
- *                             Modelled as a flat bonus: small creators benefit proportionally
- *                             more than large ones (realistic: algorithm helps you get found,
- *                             but doesn't scale your existing fanbase)
- *   churnLow/High          — monthly subscriber churn rate (higher = worse retention)
+ *   discoveryMultLow/High  — audience multiplier from platform discovery. A share s of
+ *                             consumption driven by the platform corresponds to 1 / (1 - s)
+ *                             if that share is fully incremental.
+ *   volChurnLow/High       — monthly voluntary churn (subscriber chooses to leave)
+ *   invChurnLow/High       — monthly involuntary churn (payment or renewal fails)
+ *   (legacy keys discoveryAddLow/High and churnLow/High select the pre-December
+ *    additive specification; used only for the Appendix G comparison)
  *   txCostLow/High         — marginal cost per transaction in USD (uniform draw per iteration)
  */
+// Churn, monthly (Recurly churn rate benchmarks, July 2026 network data:
+// all industries voluntary 2.34%, involuntary 1.25%; digital media and
+// entertainment voluntary 2.55%, involuntary 1.59%). The research page labels
+// these "annual", but Recurly's benchmark documentation states that
+// "Benchmarks apply only to monthly periods".
+const VOL_CHURN = { volChurnLow: 0.0234, volChurnHigh: 0.0255 };
+const CARD_INV_CHURN = { invChurnLow: 0.0125, invChurnHigh: 0.0159 };
+// On-chain involuntary churn (renewal fails because the subscriber's balance
+// is short): no published source. Headline: same as card platforms.
+const ONCHAIN_INV_CHURN = { ...CARD_INV_CHURN };
+
+// Streaming discovery calibrations, as audience multipliers 1 / (1 - s):
+//   low     1.19  Netflix: an entirely random recommendation policy lowers
+//                 engagement by 16% against the deployed recommender
+//                 (Zielnicki et al. 2026; the authors call it a lower bound)
+//   central 2.00  Spotify: more than half of new artist discoveries happen in
+//                 programmed playlists (Spotify fan study, October 2023)
+//   high    5.00  Netflix: the recommender influences choice for about 80% of
+//                 hours streamed (Gomez-Uribe and Hunt 2015), if fully incremental
+const STREAMING_DISCOVERY = { low: 1 / (1 - 0.16), central: 2.0, high: 5.0 };
+
+// Direct-to-fan discovery, as audience multipliers 1 / (1 - s):
+//   none     1.00  no platform discovery (creator brings the whole audience)
+//   patreon  1.11  discovery tools drive over $200M a year to creators
+//                  (Patreon newsroom, 3 March 2025) of about $2B a year
+//                  (J. Conte, August 2025): s = 0.10
+//   substack 1.33  recommendations and the app drive 25% of new paid
+//                  subscriptions (Substack, 22 February 2024): s = 0.25
+const DIRECT_TO_FAN_DISCOVERY = { none: 1.0, patreon: 1 / 0.9, substack: 1 / 0.75 };
+
 const PLATFORMS = {
   direct_to_fan: {
     // Headline comparator: platforms where creators sell subscriptions and
@@ -143,20 +184,24 @@ const PLATFORMS = {
     // the $0.30 card fee is the cost per transaction.
     feeLow: 0.08,
     feeHigh: 0.18,
-    discoveryAddLow: 100,
-    discoveryAddHigh: 500, // little algorithmic discovery: creators bring their own audience
-    churnLow: 0.02,
-    churnHigh: 0.05, // same card-based payment UX as centralised
+    // Uniform over the published range (none to Substack); main() also
+    // reports each calibration and the multiplier at which CCRMS matches.
+    discoveryMultLow: DIRECT_TO_FAN_DISCOVERY.none,
+    discoveryMultHigh: DIRECT_TO_FAN_DISCOVERY.substack,
+    ...VOL_CHURN,
+    ...CARD_INV_CHURN,
     txCostLow: 0.3,
     txCostHigh: 0.3, // card fixed fee per payment
   },
   centralised: {
     feeLow: 0.3,
     feeHigh: 0.45,
-    discoveryAddLow: 500,
-    discoveryAddHigh: 3_000, // algorithm adds 500-3k viewers
-    churnLow: 0.02,
-    churnHigh: 0.05, // 2-5% monthly churn (sticky UX)
+    // Central calibration by default; main() also reports low and high, and
+    // the multiplier at which CCRMS matches this platform.
+    discoveryMultLow: STREAMING_DISCOVERY.central,
+    discoveryMultHigh: STREAMING_DISCOVERY.central,
+    ...VOL_CHURN,
+    ...CARD_INV_CHURN,
     txCostLow: 0.0,
     txCostHigh: 0.0, // processing included in the platform fee
   },
@@ -168,30 +213,34 @@ const PLATFORMS = {
     // not a cost, so they are excluded. (Previously 7.5–15%, uncited.)
     feeLow: 0.0,
     feeHigh: 0.025,
-    discoveryAddLow: 100,
-    discoveryAddHigh: 800, // marketplace adds some discovery
-    churnLow: 0.05,
-    churnHigh: 0.1, // moderate churn
+    // Assumption (no published source): marketplace discovery as for
+    // direct-to-fan platforms; on-chain renewals as for CCRMS.
+    discoveryMultLow: 1.0,
+    discoveryMultHigh: 1 / 0.9,
+    ...VOL_CHURN,
+    ...ONCHAIN_INV_CHURN,
     txCostLow: 0.005,
     txCostHigh: 0.005, // gas fees per tx (~$0.005 L2)
   },
   bridge_based: {
     feeLow: 0.08,
     feeHigh: 0.15,
-    discoveryAddLow: 50,
-    discoveryAddHigh: 400, // minimal discovery
-    churnLow: 0.06,
-    churnHigh: 0.12, // higher churn (bridge friction)
+    // Illustrative comparator (Appendix G only); all parameters assumed.
+    discoveryMultLow: 1.0,
+    discoveryMultHigh: 1 / 0.9,
+    ...VOL_CHURN,
+    ...ONCHAIN_INV_CHURN,
     txCostLow: 0.02,
     txCostHigh: 0.02, // bridge + gas fees
   },
   ccrms: {
     feeLow: 0.01,
     feeHigh: 0.05,
-    discoveryAddLow: 0,
-    discoveryAddHigh: 200, // organic only, minimal
-    churnLow: 0.04,
-    churnHigh: 0.08, // self-custody friction adds churn
+    // No discovery layer: creators bring their own audience.
+    discoveryMultLow: 1.0,
+    discoveryMultHigh: 1.0,
+    ...VOL_CHURN,
+    ...ONCHAIN_INV_CHURN,
     // Measured transaction fees on the test network: 0.004-0.009 UNIT per
     // operation (results/fee-report.json, 15 Oct 2026), valued at $1 per UNIT.
     txCostLow: 0.004,
@@ -209,7 +258,7 @@ const STREAM_WEIGHTS = {
 const COMPARATORS = ["direct_to_fan", "centralised"];
 
 const DEFAULT_PARAMS = {
-  // Creator base audience (before discovery multiplier)
+  // Creator base audience (before discovery)
   audienceMu: 1_000,
   audienceSigma: 2.0,
   // Content price per unit
@@ -283,12 +332,14 @@ function simulateCreatorRevenue(params = DEFAULT_PARAMS, rng = createRng(42)) {
     for (let i = 0; i < iters; i++) {
       // Per-iteration platform draws
       const feeRate = uniformSample(rng, cfg.feeLow, cfg.feeHigh);
-      const discoveryAdd = uniformSample(
-        rng,
-        cfg.discoveryAddLow,
-        cfg.discoveryAddHigh,
-      );
-      const churnRate = uniformSample(rng, cfg.churnLow, cfg.churnHigh);
+      const legacy = cfg.discoveryAddLow !== undefined;
+      const discovery = legacy
+        ? uniformSample(rng, cfg.discoveryAddLow, cfg.discoveryAddHigh)
+        : uniformSample(rng, cfg.discoveryMultLow, cfg.discoveryMultHigh);
+      const churnRate = cfg.churnLow !== undefined
+        ? uniformSample(rng, cfg.churnLow, cfg.churnHigh)
+        : uniformSample(rng, cfg.volChurnLow, cfg.volChurnHigh) +
+          uniformSample(rng, cfg.invChurnLow, cfg.invChurnHigh);
       const txCost = uniformSample(rng, cfg.txCostLow, cfg.txCostHigh);
       const retention = 1.0 - feeRate;
 
@@ -299,10 +350,11 @@ function simulateCreatorRevenue(params = DEFAULT_PARAMS, rng = createRng(42)) {
       for (let c = 0; c < n; c++) {
         const idx = base + c;
 
-        // Effective audience = base organic audience + discovery bonus
-        // Additive model: a creator with 50 followers gains more proportionally
-        // from +2000 discovery than a creator with 50,000 followers
-        const audience = baseAudience[idx] + discoveryAdd;
+        // Effective audience = base audience x discovery multiplier
+        // (legacy specification: base audience + flat discovery bonus)
+        const audience = legacy
+          ? baseAudience[idx] + discovery
+          : baseAudience[idx] * discovery;
 
         // Subscription revenue (affected by churn — only retained subscribers pay full period)
         const subRevGross =
@@ -653,6 +705,85 @@ function writeCsv(filename, rows) {
 }
 
 // ---------------------------------------------------------------------------
+// Thresholds and streaming calibrations (December 2026 specification)
+// ---------------------------------------------------------------------------
+
+function meanOf(arr) {
+  let s = 0;
+  for (let i = 0; i < arr.length; i++) s += arr[i];
+  return s / arr.length;
+}
+
+function winRate(a, b) {
+  let w = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] > b[i]) w++;
+  return w / a.length;
+}
+
+/** Runs the model with platform overrides applied, then restores them. */
+function runWith(params, seed, overrides) {
+  const saved = {};
+  for (const [k, v] of Object.entries(overrides)) {
+    saved[k] = { ...PLATFORMS[k] };
+    Object.assign(PLATFORMS[k], v);
+  }
+  try {
+    return simulateCreatorRevenue(params, createRng(seed));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) PLATFORMS[k] = v;
+  }
+}
+
+/**
+ * Bisection on one scalar: returns x in [lo, hi] at which
+ * mean(CCRMS) = mean(comparator), given gap(x) = mean(CCRMS) - mean(comp)
+ * changes sign over the interval (null otherwise).
+ */
+function bisect(gap, lo, hi, tol) {
+  let glo = gap(lo), ghi = gap(hi);
+  if (Math.sign(glo) === Math.sign(ghi)) return null;
+  while (hi - lo > tol) {
+    const mid = (lo + hi) / 2;
+    const g = gap(mid);
+    if (Math.sign(g) === Math.sign(glo)) { lo = mid; glo = g; } else { hi = mid; ghi = g; }
+  }
+  return (lo + hi) / 2;
+}
+
+/** On-chain involuntary churn at which CCRMS matches direct-to-fan. */
+function renewalFailureThreshold(params, seed) {
+  return bisect((x) => {
+    const r = runWith(params, seed, { ccrms: { invChurnLow: x, invChurnHigh: x } });
+    return meanOf(r.ccrms) - meanOf(r.direct_to_fan);
+  }, 0, 0.2, 1e-4);
+}
+
+/** Discovery multiplier of `other` at which CCRMS matches it. */
+function discoveryThreshold(params, seed, other = "centralised") {
+  return bisect((m) => {
+    const r = runWith(params, seed, { [other]: { discoveryMultLow: m, discoveryMultHigh: m } });
+    return meanOf(r.ccrms) - meanOf(r[other]);
+  }, 1, 10, 1e-3);
+}
+
+/** CCRMS against `other` at each published discovery calibration. */
+function discoveryCalibrations(params, seed, other, table) {
+  return Object.entries(table).map(([name, m]) => {
+    const r = runWith(params, seed, { [other]: { discoveryMultLow: m, discoveryMultHigh: m } });
+    const c = meanOf(r.ccrms), o = meanOf(r[other]);
+    return {
+      vs: other,
+      calibration: name,
+      multiplier: m,
+      ccrmsMean: c,
+      comparatorMean: o,
+      advantagePct: (c / o - 1) * 100,
+      winRate: winRate(r.ccrms, r[other]),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -698,6 +829,34 @@ function main() {
     );
   }
 
+  console.log("\n--- Discovery calibrations ---");
+  const calibrations = [
+    ...discoveryCalibrations(params, seed, "direct_to_fan", DIRECT_TO_FAN_DISCOVERY),
+    ...discoveryCalibrations(params, seed, "centralised", STREAMING_DISCOVERY),
+  ];
+  for (const c of calibrations) {
+    console.log(
+      `  vs ${padEnd(c.vs, 14)} ${padEnd(c.calibration, 9)} x${c.multiplier.toFixed(2)}: ${c.advantagePct >= 0 ? "+" : ""}${c.advantagePct.toFixed(1)}%  (CCRMS wins ${(c.winRate * 100).toFixed(1)}%)`,
+    );
+  }
+  console.log("\n--- Thresholds (CCRMS mean = comparator mean) ---");
+  const renewalT = renewalFailureThreshold(params, seed);
+  const discoveryT = discoveryThreshold(params, seed, "centralised");
+  const d2fDiscoveryT = discoveryThreshold(params, seed, "direct_to_fan");
+  const fmtM = (m) => (m === null ? "none in x1-x10" : "x" + m.toFixed(3));
+  console.log(`  On-chain renewal failure vs direct_to_fan: ${renewalT === null ? "none in 0-20%" : (renewalT * 100).toFixed(2) + "% a month"}`);
+  console.log(`  Direct-to-fan discovery multiplier vs direct_to_fan: ${fmtM(d2fDiscoveryT)}`);
+  console.log(`  Streaming discovery multiplier vs centralised: ${fmtM(discoveryT)}`);
+  const thresholds = {
+    seed,
+    grid: { nCreators: params.nCreators, nIterations: params.nIterations },
+    withSecondary,
+    renewalFailureVsDirectToFan: renewalT,
+    directToFanMultiplierVsDirectToFan: d2fDiscoveryT,
+    streamingMultiplierVsCentralised: discoveryT,
+    discoveryCalibrations: calibrations,
+  };
+
   let sensitivity = [];
   if (!noSensitivity) {
     console.log("\nRunning sensitivity analysis...");
@@ -741,6 +900,9 @@ function main() {
         comparator_mean_revenue: b.centMeanRev,
       })),
     );
+    const tfile = join(RESULTS_DIR, `monte-carlo-thresholds${suffix}.json`);
+    writeFileSync(tfile, JSON.stringify(thresholds, null, 2) + "\n");
+    console.log(`  Written: ${tfile}`);
     if (sensitivity.length) {
       writeCsv(
         `monte-carlo-sensitivity${suffix}.csv`,
@@ -770,6 +932,12 @@ export {
   simulateCreatorRevenue,
   DEFAULT_PARAMS,
   PLATFORMS,
+  STREAMING_DISCOVERY,
+  DIRECT_TO_FAN_DISCOVERY,
+  runWith,
+  meanOf,
+  winRate,
+  bisect,
   STREAM_WEIGHTS,
   COMPARATORS,
   createRng,

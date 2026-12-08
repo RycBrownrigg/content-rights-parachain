@@ -92,10 +92,10 @@ Scripts: `scripts/perf/open-loop-throughput.mjs`, `xcm-client-latency.mjs`, `fee
 
 ## Revenue simulation
 
-`scripts/perf/monte-carlo-revenue.mjs` compares creator revenue under CCRMS with direct-to-fan platforms (Patreon, Substack, Gumroad and similar), centralized streaming platforms, Web3 marketplaces and a bridge-based design, over 1,000 creators and 10,000 iterations. The default run models the prototype as built, with no resale income; `--with-secondary` adds it. `monte-carlo-appendix-g.mjs` produces the fee, discovery and crossover sweeps. Method, sources and results are in `scripts/perf/results/monte-carlo-findings.md`.
+`scripts/perf/monte-carlo-revenue.mjs` compares creator revenue under CCRMS with direct-to-fan platforms (Patreon, Substack, Gumroad and similar), centralized streaming platforms, Web3 marketplaces and a bridge-based design, over 1,000 creators and 10,000 iterations. The default run models the prototype as built, with no resale income; `--with-secondary` adds it. `monte-carlo-appendix-g.mjs` produces the fee, discovery, renewal-failure and audience sweeps and the comparison with the pre-December specification. Method, sources and results are in `scripts/perf/results/monte-carlo-findings.md`.
 
-## Credits and licence
+## Credits and license
 
-Copyright (c) 2025-2026 Ryc Brownrigg. Released under the MIT licence (`LICENSE`).
+Copyright (c) 2025-2026 Ryc Brownrigg. Released under the MIT license (`LICENSE`).
 
 The node, runtime scaffolding and build setup started from the [Polkadot SDK parachain template](https://github.com/paritytech/polkadot-sdk-parachain-template) by Parity Technologies, which is in the public domain (Unlicense). The Polkadot SDK and Snowbridge are dependencies under their own licences.

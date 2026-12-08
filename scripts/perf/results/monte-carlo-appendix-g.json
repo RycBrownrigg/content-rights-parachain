@@ -6,487 +6,454 @@
     "seed": 42
   },
   "baseline": {
-    "advantagePct": 9.699628478350665,
-    "winRatePct": 23.410249999999998
+    "advantagePct": -22.724660307106948,
+    "winRatePct": 0
   },
   "baselineVsDirectToFan": {
-    "advantagePct": -2.6848241974234965,
-    "winRatePct": 30.01625
+    "advantagePct": 0.2238661301884326,
+    "winRatePct": 59.28675
   },
   "feeSweep": [
     {
       "feePct": 1,
-      "advantagePct": 11.99234825445843,
-      "winRatePct": 24.65025,
+      "advantagePct": -21.109023213917066,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -0.6509392046224249,
-        "winRatePct": 33.3725
+        "advantagePct": 2.3193004095633407,
+        "winRatePct": 66.02550000000001
       }
     },
     {
       "feePct": 2,
-      "advantagePct": 10.86004399945486,
-      "winRatePct": 24.02725,
+      "advantagePct": -21.90657124269173,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -1.655412867533912,
-        "winRatePct": 31.716749999999998
+        "advantagePct": 1.2849038325184914,
+        "winRatePct": 62.8665
       }
     },
     {
       "feePct": 3,
-      "advantagePct": 9.727739744452313,
-      "winRatePct": 23.394499999999997,
+      "advantagePct": -22.704119271467427,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -2.6598865304444774,
-        "winRatePct": 30.012499999999996
+        "advantagePct": 0.2505072554722876,
+        "winRatePct": 59.539500000000004
       }
     },
     {
       "feePct": 4,
-      "advantagePct": 8.595435489447723,
-      "winRatePct": 22.7665,
+      "advantagePct": -23.501667300239028,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -3.664360193356875,
-        "winRatePct": 28.31475
+        "advantagePct": -0.7838893215686094,
+        "winRatePct": 56.1075
       }
     },
     {
       "feePct": 5,
-      "advantagePct": 7.4631312344427325,
-      "winRatePct": 22.103749999999998,
+      "advantagePct": -24.2992153290139,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -4.668833856269616,
-        "winRatePct": 26.629
+        "advantagePct": -1.8182858986137473,
+        "winRatePct": 52.679750000000006
       }
     },
     {
       "feePct": 6,
-      "advantagePct": 6.33082697943701,
-      "winRatePct": 21.4475,
+      "advantagePct": -25.0967633577873,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -5.673307519183002,
-        "winRatePct": 24.94975
+        "advantagePct": -2.8526824756569757,
+        "winRatePct": 49.449749999999995
       }
     },
     {
       "feePct": 7.000000000000001,
-      "advantagePct": 5.1985227244324195,
-      "winRatePct": 20.782249999999998,
+      "advantagePct": -25.894311386557078,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -6.6777811820954,
-        "winRatePct": 23.24975
+        "advantagePct": -3.887079052695497,
+        "winRatePct": 46.26075
       }
     },
     {
       "feePct": 8,
-      "advantagePct": 4.0662184694312264,
-      "winRatePct": 20.092499999999998,
+      "advantagePct": -26.691859415331287,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -7.682254845004777,
-        "winRatePct": 21.59525
+        "advantagePct": -4.921475629739769,
+        "winRatePct": 43.09175
       }
     },
     {
       "feePct": 9,
-      "advantagePct": 2.9339142144291452,
-      "winRatePct": 19.385250000000003,
+      "advantagePct": -27.48940744410583,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -8.686728507914943,
-        "winRatePct": 19.922500000000003
+        "advantagePct": -5.955872206784473,
+        "winRatePct": 39.721250000000005
       }
     },
     {
       "feePct": 10,
-      "advantagePct": 1.8016099594216906,
-      "winRatePct": 18.698999999999998,
+      "advantagePct": -28.286955472879182,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -9.691202170829872,
-        "winRatePct": 18.297250000000002
+        "advantagePct": -6.990268783827647,
+        "winRatePct": 36.40425
       }
     },
     {
       "feePct": 15,
-      "advantagePct": -3.8599113155964315,
-      "winRatePct": 14.9565,
+      "advantagePct": -32.274695616746286,
+      "winRatePct": 0,
       "vsDirectToFan": {
-        "advantagePct": -14.713570485387528,
-        "winRatePct": 11.3985
+        "advantagePct": -12.162251669043888,
+        "winRatePct": 20.97375
       }
     }
   ],
-  "discoverySweep": [
+  "streamingMultiplierSweep": [
     {
-      "factor": 0,
-      "advantagePct": 35.17119766185044,
-      "winRatePct": 98.18175
+      "multiplier": 1,
+      "advantagePct": 54.550679385786104,
+      "winRatePct": 100
     },
     {
-      "factor": 0.25,
-      "advantagePct": 27.75520718946083,
-      "winRatePct": 53.583749999999995
+      "multiplier": 1.1904761904761905,
+      "advantagePct": 29.82257068405987,
+      "winRatePct": 100
     },
     {
-      "factor": 0.5,
-      "advantagePct": 21.110631251664703,
-      "winRatePct": 36.32425
+      "multiplier": 1.25,
+      "advantagePct": 23.64054350863136,
+      "winRatePct": 100
     },
     {
-      "factor": 0.75,
-      "advantagePct": 15.123056216190655,
-      "winRatePct": 28.2705
+      "multiplier": 1.5,
+      "advantagePct": 3.033786257193438,
+      "winRatePct": 62.2895
     },
     {
-      "factor": 1,
-      "advantagePct": 9.699628478350665,
-      "winRatePct": 23.410249999999998
+      "multiplier": 1.75,
+      "advantagePct": -11.685326065265711,
+      "winRatePct": 3.5275
     },
     {
-      "factor": 1.5,
-      "advantagePct": 0.2537536669831697,
-      "winRatePct": 17.56875
+      "multiplier": 2,
+      "advantagePct": -22.724660307106948,
+      "winRatePct": 0
     },
     {
-      "factor": 2,
-      "advantagePct": -7.694380172410986,
-      "winRatePct": 14.1325
+      "multiplier": 3,
+      "advantagePct": -48.48310687140328,
+      "winRatePct": 0
+    },
+    {
+      "multiplier": 5,
+      "advantagePct": -69.08986412284216,
+      "winRatePct": 0
     }
   ],
-  "crossoverBuckets": [
+  "renewalFailureSweep": [
     {
-      "lo": 100,
-      "hi": 250,
-      "scenarios": 48319,
+      "monthlyPct": 0,
+      "advantagePct": -15.162632386590346,
+      "winRatePct": 2.1302499999999998,
+      "vsDirectToFan": {
+        "advantagePct": 10.031596215758087,
+        "winRatePct": 85.0485
+      }
+    },
+    {
+      "monthlyPct": 0.5,
+      "advantagePct": -17.9663764996148,
+      "winRatePct": 0.07225000000000001,
+      "vsDirectToFan": {
+        "advantagePct": 6.395221716935784,
+        "winRatePct": 77.41175
+      }
+    },
+    {
+      "monthlyPct": 1,
+      "advantagePct": -20.61565867856937,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": 2.9591798502824895,
+        "winRatePct": 67.78699999999999
+      }
+    },
+    {
+      "monthlyPct": 1.4200000000000002,
+      "advantagePct": -22.72738610458359,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": 0.2203308502079837,
+        "winRatePct": 59.36
+      }
+    },
+    {
+      "monthlyPct": 2,
+      "advantagePct": -25.481583503096616,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -3.3517830021762673,
+        "winRatePct": 48.203
+      }
+    },
+    {
+      "monthlyPct": 3,
+      "advantagePct": -29.818445045761756,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -8.976566178861656,
+        "winRatePct": 31.45675
+      }
+    },
+    {
+      "monthlyPct": 4,
+      "advantagePct": -33.67906572005053,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -13.983678812427225,
+        "winRatePct": 21.95375
+      }
+    },
+    {
+      "monthlyPct": 5,
+      "advantagePct": -37.11147306569691,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -18.435411223847165,
+        "winRatePct": 16.974
+      }
+    },
+    {
+      "monthlyPct": 6,
+      "advantagePct": -40.159290621125486,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -22.388341872595973,
+        "winRatePct": 14.0095
+      }
+    }
+  ],
+  "directToFanDiscoverySweep": [
+    {
+      "multiplier": 1,
+      "advantagePct": 16.541356895220027,
+      "winRatePct": 100
+    },
+    {
+      "multiplier": 1.1111111111111112,
+      "advantagePct": 4.887221205698555,
+      "winRatePct": 87.76525
+    },
+    {
+      "multiplier": 1.15,
+      "advantagePct": 1.3403103436711916,
+      "winRatePct": 68.40475
+    },
+    {
+      "multiplier": 1.2,
+      "advantagePct": -2.8822025873154744,
+      "winRatePct": 41.027750000000005
+    },
+    {
+      "multiplier": 1.25,
+      "advantagePct": -6.766914483824815,
+      "winRatePct": 22.220000000000002
+    },
+    {
+      "multiplier": 1.3333333333333333,
+      "advantagePct": -12.593982328582543,
+      "winRatePct": 12.4915
+    },
+    {
+      "multiplier": 1.5,
+      "advantagePct": -22.305762069850477,
+      "winRatePct": 6.9415000000000004
+    }
+  ],
+  "audienceBuckets": [
+    {
+      "lo": 0,
+      "hi": 100,
+      "scenarios": 49449,
       "centralised": {
         "winRatePct": 0,
-        "meanAdvantagePct": -81.24694308961382
+        "meanAdvantagePct": -22.608123913239496
       },
       "direct_to_fan": {
-        "winRatePct": 10.830108238995011,
-        "meanAdvantagePct": -42.694750973617325
+        "winRatePct": 59.29543570142975,
+        "meanAdvantagePct": 0.23641307592778826
       }
     },
     {
-      "lo": 250,
+      "lo": 100,
       "hi": 500,
-      "scenarios": 48094,
+      "scenarios": 96413,
       "centralised": {
-        "winRatePct": 0.07069488917536491,
-        "meanAdvantagePct": -70.56305524767683
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.56008394901491
       },
       "direct_to_fan": {
-        "winRatePct": 14.166008233875328,
-        "meanAdvantagePct": -30.38502197769767
+        "winRatePct": 59.19533672844949,
+        "meanAdvantagePct": 0.19384240492497096
       }
     },
     {
       "lo": 500,
-      "hi": 750,
-      "scenarios": 31402,
-      "centralised": {
-        "winRatePct": 0.5381822813833514,
-        "meanAdvantagePct": -59.697935161415614
-      },
-      "direct_to_fan": {
-        "winRatePct": 18.323673651359787,
-        "meanAdvantagePct": -22.22458718585666
-      }
-    },
-    {
-      "lo": 750,
       "hi": 1000,
-      "scenarios": 22878,
+      "scenarios": 54280,
       "centralised": {
-        "winRatePct": 2.5876387796136027,
-        "meanAdvantagePct": -50.746154999401824
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.674293168241235
       },
       "direct_to_fan": {
-        "winRatePct": 21.64524871055162,
-        "meanAdvantagePct": -17.384600794808502
+        "winRatePct": 59.544952100221074,
+        "meanAdvantagePct": 0.18528292599822027
       }
     },
     {
       "lo": 1000,
-      "hi": 1500,
-      "scenarios": 32352,
-      "centralised": {
-        "winRatePct": 5.801805143422354,
-        "meanAdvantagePct": -40.264852207230575
-      },
-      "direct_to_fan": {
-        "winRatePct": 27.361523244312565,
-        "meanAdvantagePct": -13.266692846950201
-      }
-    },
-    {
-      "lo": 1500,
       "hi": 2000,
-      "scenarios": 21950,
+      "scenarios": 54302,
       "centralised": {
-        "winRatePct": 11.599088838268793,
-        "meanAdvantagePct": -29.470942924561495
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.60120018561632
       },
       "direct_to_fan": {
-        "winRatePct": 33.76309794988611,
-        "meanAdvantagePct": -10.009080121484438
+        "winRatePct": 59.36797907996022,
+        "meanAdvantagePct": 0.23628507491235684
       }
     },
     {
       "lo": 2000,
-      "hi": 2500,
-      "scenarios": 16179,
-      "centralised": {
-        "winRatePct": 17.59688485073243,
-        "meanAdvantagePct": -21.552909546488518
-      },
-      "direct_to_fan": {
-        "winRatePct": 39.260770134124485,
-        "meanAdvantagePct": -8.129221792665298
-      }
-    },
-    {
-      "lo": 2500,
-      "hi": 3000,
-      "scenarios": 12591,
-      "centralised": {
-        "winRatePct": 24.501628147089193,
-        "meanAdvantagePct": -15.507831458298183
-      },
-      "direct_to_fan": {
-        "winRatePct": 43.11015804940037,
-        "meanAdvantagePct": -6.6425297188625105
-      }
-    },
-    {
-      "lo": 3000,
-      "hi": 3500,
-      "scenarios": 10547,
-      "centralised": {
-        "winRatePct": 32.113397174552006,
-        "meanAdvantagePct": -10.636276092144959
-      },
-      "direct_to_fan": {
-        "winRatePct": 45.700199108751306,
-        "meanAdvantagePct": -5.404173050436212
-      }
-    },
-    {
-      "lo": 3500,
-      "hi": 4000,
-      "scenarios": 8675,
-      "centralised": {
-        "winRatePct": 39.43515850144092,
-        "meanAdvantagePct": -6.453550907981043
-      },
-      "direct_to_fan": {
-        "winRatePct": 47.95389048991354,
-        "meanAdvantagePct": -5.2715224924257065
-      }
-    },
-    {
-      "lo": 4000,
-      "hi": 4500,
-      "scenarios": 7276,
-      "centralised": {
-        "winRatePct": 46.24793842770753,
-        "meanAdvantagePct": -3.2244042266230566
-      },
-      "direct_to_fan": {
-        "winRatePct": 50.49477735019241,
-        "meanAdvantagePct": -4.379557883976948
-      }
-    },
-    {
-      "lo": 4500,
       "hi": 5000,
-      "scenarios": 6122,
+      "scenarios": 61390,
       "centralised": {
-        "winRatePct": 52.02548186867036,
-        "meanAdvantagePct": -0.27909348062179484
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.668282805777118
       },
       "direct_to_fan": {
-        "winRatePct": 51.60078405749755,
-        "meanAdvantagePct": -4.022681062202538
+        "winRatePct": 59.262094803713964,
+        "meanAdvantagePct": 0.21099952267151778
       }
     },
     {
       "lo": 5000,
-      "hi": 6000,
-      "scenarios": 9957,
-      "centralised": {
-        "winRatePct": 59.55609119212614,
-        "meanAdvantagePct": 3.0178514993891348
-      },
-      "direct_to_fan": {
-        "winRatePct": 52.766897659937726,
-        "meanAdvantagePct": -3.5100003715582084
-      }
-    },
-    {
-      "lo": 6000,
-      "hi": 7000,
-      "scenarios": 7860,
-      "centralised": {
-        "winRatePct": 68.24427480916032,
-        "meanAdvantagePct": 6.838409470434437
-      },
-      "direct_to_fan": {
-        "winRatePct": 54.21119592875318,
-        "meanAdvantagePct": -3.1225262370453977
-      }
-    },
-    {
-      "lo": 7000,
-      "hi": 8000,
-      "scenarios": 6390,
-      "centralised": {
-        "winRatePct": 74.20970266040689,
-        "meanAdvantagePct": 9.783967795800596
-      },
-      "direct_to_fan": {
-        "winRatePct": 57.30829420970266,
-        "meanAdvantagePct": -1.970409167291498
-      }
-    },
-    {
-      "lo": 8000,
-      "hi": 9000,
-      "scenarios": 5454,
-      "centralised": {
-        "winRatePct": 77.66776677667767,
-        "meanAdvantagePct": 11.90988084814073
-      },
-      "direct_to_fan": {
-        "winRatePct": 55.57389072240557,
-        "meanAdvantagePct": -2.543126172568333
-      }
-    },
-    {
-      "lo": 9000,
       "hi": 10000,
-      "scenarios": 4457,
+      "scenarios": 34118,
       "centralised": {
-        "winRatePct": 80.74938299304465,
-        "meanAdvantagePct": 14.356935324281483
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.639581552599765
       },
       "direct_to_fan": {
-        "winRatePct": 58.71662553286965,
-        "meanAdvantagePct": -1.5707696365501733
+        "winRatePct": 59.124215956386664,
+        "meanAdvantagePct": 0.17276763458182742
       }
     },
     {
       "lo": 10000,
-      "hi": 12500,
-      "scenarios": 8655,
-      "centralised": {
-        "winRatePct": 84.18255343731947,
-        "meanAdvantagePct": 16.51206856687657
-      },
-      "direct_to_fan": {
-        "winRatePct": 57.65453495089543,
-        "meanAdvantagePct": -1.7576128839956517
-      }
-    },
-    {
-      "lo": 12500,
-      "hi": 15000,
-      "scenarios": 6114,
-      "centralised": {
-        "winRatePct": 87.1606149820085,
-        "meanAdvantagePct": 19.126246047276616
-      },
-      "direct_to_fan": {
-        "winRatePct": 58.79947661105659,
-        "meanAdvantagePct": -1.4014431276981099
-      }
-    },
-    {
-      "lo": 15000,
-      "hi": 20000,
-      "scenarios": 8355,
-      "centralised": {
-        "winRatePct": 89.20406941950928,
-        "meanAdvantagePct": 21.62657203084255
-      },
-      "direct_to_fan": {
-        "winRatePct": 59.78456014362658,
-        "meanAdvantagePct": -1.195417307033686
-      }
-    },
-    {
-      "lo": 20000,
-      "hi": 30000,
-      "scenarios": 8885,
-      "centralised": {
-        "winRatePct": 91.72763083849183,
-        "meanAdvantagePct": 25.37171741851454
-      },
-      "direct_to_fan": {
-        "winRatePct": 59.83117613956106,
-        "meanAdvantagePct": -1.0925724551797744
-      }
-    },
-    {
-      "lo": 30000,
-      "hi": 50000,
-      "scenarios": 7659,
-      "centralised": {
-        "winRatePct": 93.26282804543673,
-        "meanAdvantagePct": 27.920910638421724
-      },
-      "direct_to_fan": {
-        "winRatePct": 60.93484789136963,
-        "meanAdvantagePct": -0.5929467360983653
-      }
-    },
-    {
-      "lo": 50000,
       "hi": 100000,
-      "scenarios": 5952,
+      "scenarios": 45620,
       "centralised": {
-        "winRatePct": 95.19489247311827,
-        "meanAdvantagePct": 30.503577078009194
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.64920503282475
       },
       "direct_to_fan": {
-        "winRatePct": 62.16397849462365,
-        "meanAdvantagePct": -0.35064328717401283
+        "winRatePct": 59.230600613765894,
+        "meanAdvantagePct": 0.2777815706698439
+      }
+    },
+    {
+      "lo": 100000,
+      "hi": null,
+      "scenarios": 4428,
+      "centralised": {
+        "winRatePct": 0,
+        "meanAdvantagePct": -22.846157176242865
+      },
+      "direct_to_fan": {
+        "winRatePct": 59.19150858175249,
+        "meanAdvantagePct": 0.1799360331413702
+      }
+    }
+  ],
+  "specificationComparison": [
+    {
+      "case": "December 2026 specification",
+      "advantagePct": -22.724660307106948,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": 0.2238661301884326,
+        "winRatePct": 59.28675
+      }
+    },
+    {
+      "case": "Legacy churn only",
+      "advantagePct": -33.30122540567202,
+      "winRatePct": 0,
+      "vsDirectToFan": {
+        "advantagePct": -14.482870771175504,
+        "winRatePct": 25.22375
+      }
+    },
+    {
+      "case": "Legacy discovery only",
+      "advantagePct": 26.979490776983805,
+      "winRatePct": 32.493,
+      "vsDirectToFan": {
+        "advantagePct": 13.604374982562128,
+        "winRatePct": 58.076499999999996
+      }
+    },
+    {
+      "case": "Pre-December specification",
+      "advantagePct": 9.699628478350665,
+      "winRatePct": 23.410249999999998,
+      "vsDirectToFan": {
+        "advantagePct": -2.6848241974234965,
+        "winRatePct": 30.01625
       }
     }
   ],
   "web3Sensitivity": [
     {
       "case": "Baseline",
-      "advantagePct": 1.7166742747804165,
-      "winRatePct": 23.938000000000002
+      "advantagePct": -6.800361734821781,
+      "winRatePct": 1.48025
     },
     {
       "case": "Discovery same as CCRMS",
-      "advantagePct": 6.4089929740561935,
-      "winRatePct": 63.222750000000005
+      "advantagePct": -1.766604401078553,
+      "winRatePct": 15.830749999999998
     },
     {
-      "case": "Discovery doubled",
-      "advantagePct": -3.7414179152017613,
-      "winRatePct": 13.588249999999999
+      "case": "Discovery x1.25",
+      "advantagePct": -21.413283520860947,
+      "winRatePct": 0
     },
     {
-      "case": "Churn same as CCRMS",
-      "advantagePct": -6.0106530092353,
-      "winRatePct": 11.83075
-    },
-    {
-      "case": "Churn 8-15%",
-      "advantagePct": 21.05593720908392,
-      "winRatePct": 47.920249999999996
+      "case": "Renewal failure +2 points",
+      "advantagePct": 5.12080817705145,
+      "winRatePct": 73.85300000000001
     },
     {
       "case": "Cost/tx same as CCRMS",
-      "advantagePct": 1.7166742747804165,
-      "winRatePct": 23.938000000000002
+      "advantagePct": -6.782085613455835,
+      "winRatePct": 1.5765000000000002
     },
     {
       "case": "All non-fee dynamics same as CCRMS",
-      "advantagePct": -1.676123912332994,
-      "winRatePct": 43.67975
+      "advantagePct": -1.747343081316155,
+      "winRatePct": 16.34625
     }
-  ]
+  ],
+  "bridgeBased": {
+    "advantagePct": 3.988372699326259,
+    "winRatePct": 82.44275
+  }
 }
