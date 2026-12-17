@@ -56,7 +56,7 @@ Because discovery multiplies the audience, the comparison between platforms does
 | Direct-to-fan | none | x1.00 | no platform discovery |
 | Direct-to-fan | Patreon | x1.11 | discovery tools drive over $200M a year to creators (Patreon newsroom, 3 March 2025) of about $2B a year (J. Conte, August 2025): s = 0.10 |
 | Direct-to-fan | Substack | x1.33 | recommendations and the app drive 25% of new paid subscriptions (Substack, 22 February 2024): s = 0.25 |
-| Centralized | low | x1.19 | an entirely random recommendation policy lowers Netflix engagement by 16% against the deployed recommender; the authors call this a lower bound (Zielnicki et al., arXiv:2511.07280, 2026) |
+| Centralized | low | x1.19 | an entirely random recommendation policy lowers Netflix engagement by 16% against the deployed recommender; the authors call this a lower bound (Zielnicki et al., arXiv:2511.07280, 2025) |
 | Centralized | central | x2.00 | more than half of new artist discoveries on Spotify happen in programmed playlists (Spotify fan study, October 2023 data) |
 | Centralized | high | x5.00 | the Netflix recommender influences choice for about 80% of hours streamed (Gomez-Uribe and Hunt, ACM TMIS 6(4), 2015), if fully incremental |
 

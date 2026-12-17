@@ -156,7 +156,7 @@ const ONCHAIN_INV_CHURN = { ...CARD_INV_CHURN };
 // Streaming discovery calibrations, as audience multipliers 1 / (1 - s):
 //   low     1.19  Netflix: an entirely random recommendation policy lowers
 //                 engagement by 16% against the deployed recommender
-//                 (Zielnicki et al. 2026; the authors call it a lower bound)
+//                 (Zielnicki et al. 2025; the authors call it a lower bound)
 //   central 2.00  Spotify: more than half of new artist discoveries happen in
 //                 programmed playlists (Spotify fan study, October 2023)
 //   high    5.00  Netflix: the recommender influences choice for about 80% of
